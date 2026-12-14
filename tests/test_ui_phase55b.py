@@ -184,13 +184,34 @@ def inner_main() -> int:
         app_support = Path.home() / "Library/Application Support/MiniMedia"
         R.check_true("Application Support/MiniMedia 还在",
                      app_support.is_dir(), str(app_support))
-        R.check_true("三套 ML venv 还在",
-                     all((app_support / v).is_dir()
-                         for v in ("ai_env", "vision_env", "face_env")),
-                     str(app_support))
-        R.check_true("默认数据目录 mini-media 还在",
-                     (Path.home() / "Library/Application Support/mini-media").is_dir(),
-                     "")
+        # ⚠️ **不能只靠「本机这个目录在不在」来判断「路径有没有被改名」** ——
+        #    新装的机器 / CI runner 上那三个 ML venv 压根不存在
+        #    （还没装 ML 环境），断言会红，但跟「路径被改名了」毫无关系。
+        #    （CI 上就是这么红的 —— 第一次跑 CI。）
+        #    所以分两层：**本机有才查**（目录确实还在）
+        #    + **源码级**（路径名没被改 —— 这才是「约定」本身）。
+        if all((app_support / v).is_dir()
+               for v in ("ai_env", "vision_env", "face_env")):
+            R.check_true("三套 ML venv 还在", True, str(app_support))
+        else:
+            R.skip("三套 ML venv 还在", "本机没装 ML 环境（CI / 新机器）")
+        if (Path.home() / "Library/Application Support/mini-media").is_dir():
+            R.check_true("默认数据目录 mini-media 还在", True, "")
+        else:
+            R.skip("默认数据目录 mini-media 还在",
+                   "本机没有默认数据目录（CI / 新机器）")
+
+        # ⚠️ **源码级的才是约定本身** —— 路径名不许被改。
+        #    （不管本机有没有那些目录，这条都得成立。）
+        _all_src = "\n".join(
+            f.read_text(encoding="utf-8", errors="replace")
+            for f in sorted(_STAGE0.glob("*.py"))
+        )
+        R.check_true("源码里所有 Application Support 都还是 MiniMedia",
+                     "Application Support/EPK" not in _all_src, "")
+        R.check_true("源码里没有把数据目录改成新名字",
+                     "Application Support/epk-media" not in _all_src
+                     and "Application Support/epk_media" not in _all_src, "")
         # 代码里也不该出现「改名后的路径」
         api_text = (_STAGE0 / "api.py").read_text(encoding="utf-8")
         R.check_true("api.py 里的支持目录还是 MiniMedia",
