@@ -17,13 +17,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # ══════════════════════════════════════════════════════════
+  # 主力：Linux
+  # ══════════════════════════════════════════════════════════
+  # ⚠️ **为什么主力是 Linux 而不是 macOS** ——
+  #    macOS runner 在**免费账号**上常常拿不到：
+  #    job 会一直 pending，15 分钟后被 GitHub 取消，
+  #    而且**一个步骤都没跑**（0 steps，日志是空的）。
+  #    实测 2026-12-15：连着 3 次（#5 / #10 / #11）都是这么死的，
+  #    每次都白等 15 分钟。
+  #    Linux runner 永远有，分钟又不心疼。
+  #
+  #    ⚠️ **测试套件本身是跨平台的** ——
+  #    macOS 专属的东西（osascript 选文件夹、open -R 在访达里定位、
+  #    pywebview / Cocoa 桌面外壳）在测试里**全是打桩或跳过**的：
+  #      · pickdir.py 的 osascript 被 patch 成假实现
+  #      · reveal-asset 的 open 被 patch 成假实现并统计调用次数
+  #      · 没有 osascript 时，测试走的是「找不到 osascript」那条错误分支
+  #    所以在 Linux 上跑的是**同一套断言**，不是缩水版。
   test:
-    name: 测试（macOS · Python 3.12）
-    # macOS 而不是 Linux —— 有几件事只在 macOS 上成立：
-    #   · Finder 对话框（osascript）—— 阶段6 的测试直接调它
-    #   · 视频抽帧用 ffmpeg 的行为
-    #   · 桌面外壳（pywebview / Cocoa）
-    runs-on: macos-latest
+    name: 测试（Linux · Python 3.12）
+    runs-on: ubuntu-latest
     timeout-minutes: 45
 
     steps:
@@ -31,11 +45,8 @@ jobs:
 
       - name: 装 ffmpeg（视频抽帧的测试要它）
         run: |
-          if command -v ffmpeg >/dev/null 2>&1; then
-            echo "ffmpeg 已有：$(ffmpeg -version | head -1)"
-          else
-            brew install ffmpeg
-          fi
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
 
       - uses: actions/setup-python@v5
         with:
@@ -43,7 +54,7 @@ jobs:
           #    声明支持的下限（3.12 ~ 3.15 都行）。
           python-version: '3.12'
 
-      # ── 主 venv ──────────────────────────────────────
+      # ── 主 venv ────────────────────────────────────────
       # ⚠️ **必须在仓库根建 .venv** —— 测试的 venv_python() 找的是
       #    PROJECT_DIR/.venv/bin/python（PROJECT_DIR = 仓库根）。
       - name: 建主 venv + 装依赖
@@ -81,6 +92,61 @@ jobs:
       - name: 上传依赖清单
         uses: actions/upload-artifact@v4
         with:
-          name: installed-requirements
+          name: installed-requirements-linux
           path: ${{ runner.temp }}/installed-requirements.txt
           retention-days: 7
+
+  # ══════════════════════════════════════════════════════════
+  # 尽力而为：macOS
+  # ══════════════════════════════════════════════════════════
+  # ⚠️ **continue-on-error: true** —— 拿不到 runner 时，
+  #    GitHub 会在 15 分钟后把这个 job 取消掉（0 个步骤）。
+  #    不设这个标志的话，整个 workflow 就被它拖成红的。
+  #    设了之后：macOS 真的跑起来了就跑，验的是同一套断言；
+  #    拿不到 runner 就只挂这一个 job，不影响 workflow 的结论。
+  #
+  #    产品本身是 macOS 的（.app、访达集成），
+  #    所以这个 job 留着 —— 等 GitHub 放行 macOS runner 时，
+  #    能自动多验一遍真的 macOS 环境。
+  test-macos:
+    name: 测试（macOS · Python 3.12 · 尽力而为）
+    runs-on: macos-latest
+    timeout-minutes: 45
+    continue-on-error: true
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 装 ffmpeg（视频抽帧的测试要它）
+        run: |
+          if command -v ffmpeg >/dev/null 2>&1; then
+            echo "ffmpeg 已有：$(ffmpeg -version | head -1)"
+          else
+            brew install ffmpeg
+          fi
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 建主 venv + 装依赖
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install -r requirements/main.txt
+
+      - name: 装 playwright
+        run: |
+          python3 -m venv "$HOME/.cache/mini-media-pwvenv"
+          "$HOME/.cache/mini-media-pwvenv/bin/python" -m pip install --upgrade pip
+          "$HOME/.cache/mini-media-pwvenv/bin/python" -m pip install -r requirements/dev.txt
+          "$HOME/.cache/mini-media-pwvenv/bin/python" -m playwright install --with-deps chromium
+
+      - name: 后端测试
+        run: .venv/bin/python tests/run_all.py --no-ui
+
+      - name: 前端测试
+        run: |
+          export MM_PW_PYTHON="$HOME/.cache/mini-media-pwvenv/bin/python"
+          "$MM_PW_PYTHON" -c "import playwright, PIL; print('playwright ok')"
+          .venv/bin/python tests/run_all.py

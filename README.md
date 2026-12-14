@@ -642,7 +642,8 @@ python3 -m venv ~/.cache/mini-media-pwvenv
 ⚠️ **测试不需要真实素材** —— 能现造的现造，真素材找不到就**跳过**，不算失败。
 仓库里也不含任何真实素材。
 
-CI 在 `.github/workflows/ci.yml`：macOS + Python 3.12，不下载模型、不需要 secret。
+CI 在 `.github/workflows/ci.yml`：Linux + Python 3.12（主力），另有一个 macOS 的尽力而为 job；
+不下载模型、不需要 secret、不碰任何真实素材。
 
 ---
 
