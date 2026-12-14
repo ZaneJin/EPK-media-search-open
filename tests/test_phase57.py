@@ -514,6 +514,57 @@ R.check_true("前端不自己存一份版本号（避免两边对不上）",
              not re.search(r"EPK数据库\s*1\.\d+\.\d+", _itext), "")
 
 # ══════════════════════════════════════════════════════════════
+# J. 所有 .sh 在 git 里必须是可执行的
+# ══════════════════════════════════════════════════════════════
+R.section("J. 所有 .sh 在 git 里是可执行的")
+
+# ⚠️⚠️ **这个坑踩过两次** ——
+#    ① exFAT 不保留 Unix 执行位 → 文件在磁盘上就是 644，
+#       subtree split 之后 git 里也是 100644。
+#    ② 就算用 `git update-index --chmod=+x` 改对了索引，
+#       **下一次 `git add -A` 会按磁盘上的实际权限把索引改回去** ——
+#       因为磁盘上那个文件本来就是 644。
+#    后果一样：用户 clone 下来跑 ./setup.sh 得到 "permission denied"。
+#    （本地跑没事 —— 本地文件是 +x 的；只有 clone 出来的才炸。）
+#
+#    所以正解是：**在磁盘上真的 chmod +x，再 git add**，
+#    并且用这条断言盯着，别等第三次踩。
+import subprocess as _sp
+
+try:
+    _ls = _sp.run(["git", "ls-files", "-s"], cwd=str(STAGE0_DIR),
+                  capture_output=True, text=True, timeout=30)
+except (OSError, _sp.SubprocessError):
+    _ls = None
+if _ls is None or _ls.returncode != 0:
+    R.skip("git 索引里的执行位", "调不动 git（不是仓库 / 没装 git）")
+else:
+    _bad = []
+    for _ln in _ls.stdout.splitlines():
+        _parts = _ln.split("\t", 1)
+        if len(_parts) != 2:
+            continue
+        _mode, _path = _parts[0].split(" ", 1)[0], _parts[1]
+        if not _path.endswith(".sh"):
+            continue
+        # ⚠️ **两条都算过** ——
+        #    · git 索引里是 100755 → clone 出来就能跑（APFS / 正常情况）
+        #    · 当前文件系统上就是可执行的 → 本机跑得起来
+        #      （exFAT 上 `ls -l` 显示 644，但 macOS 照样允许执行 —— 这种盘上
+        #       git 存不进执行位，只能靠这条兜底）
+        _abs = STAGE0_DIR / _path
+        _ok = (_mode == "100755"
+               or (_abs.exists() and os.access(_abs, os.X_OK)))
+        if not _ok:
+            _bad.append(f"{_path} (索引 {_mode}，磁盘上也不能执行)")
+    R.check_true("所有 .sh 在 git 索引里是 100755（可执行）",
+                 not _bad, str(_bad))
+    R.check_true("至少有一个 .sh（说明检查本身没跑空）",
+                 any(ln.split("\t", 1)[1].endswith(".sh")
+                     for ln in _ls.stdout.splitlines() if "\t" in ln), "")
+
+
+# ══════════════════════════════════════════════════════════════
 shutil.rmtree(WORK, ignore_errors=True)
 
 sys.exit(R.finish())
