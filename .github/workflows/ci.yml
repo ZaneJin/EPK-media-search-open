@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# ⚠️ **不碰任何真实素材** ——
+#    模型权重 2.8 GB 不会跟着仓库走，测试素材也是现造的
+#    （ffmpeg testsrc2 造视频、Pillow 造 JPEG）。
+#    要模型才能跑的断言在模型缺失时**自动跳过**，不算失败。
+#    所以这个 workflow 不需要任何 secret，也不需要下载模型。
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: 测试（macOS · Python 3.12）
+    # macOS 而不是 Linux —— 有几件事只在 macOS 上成立：
+    #   · Finder 对话框（osascript）—— 阶段6 的测试直接调它
+    #   · 视频抽帧用 ffmpeg 的行为
+    #   · 桌面外壳（pywebview / Cocoa）
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 装 ffmpeg（视频抽帧的测试要它）
+        run: |
+          if command -v ffmpeg >/dev/null 2>&1; then
+            echo "ffmpeg 已有：$(ffmpeg -version | head -1)"
+          else
+            brew install ffmpeg
+          fi
+
+      - uses: actions/setup-python@v5
+        with:
+          # ⚠️ **3.12** —— 跟 ML 环境一个版本，也是 requirements 里
+          #    声明支持的下限（3.12 ~ 3.15 都行）。
+          python-version: '3.12'
+
+      # ── 主 venv ──────────────────────────────────────
+      # ⚠️ **必须在仓库根建 .venv** —— 测试的 venv_python() 找的是
+      #    PROJECT_DIR/.venv/bin/python（PROJECT_DIR = 仓库根）。
+      - name: 建主 venv + 装依赖
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install -r requirements/main.txt
+
+      # ── 测试 venv（playwright）──────────────────────
+      - name: 装 playwright
+        run: |
+          python3 -m venv "$HOME/.cache/mini-media-pwvenv"
+          "$HOME/.cache/mini-media-pwvenv/bin/python" -m pip install --upgrade pip
+          "$HOME/.cache/mini-media-pwvenv/bin/python" -m pip install -r requirements/dev.txt
+          "$HOME/.cache/mini-media-pwvenv/bin/python" -m playwright install --with-deps chromium
+
+      # ── 后端 ────────────────────────────────────────
+      - name: 后端测试
+        run: .venv/bin/python tests/run_all.py --no-ui
+
+      # ── 前端 ────────────────────────────────────────
+      # ⚠️ **MM_PW_PYTHON** —— 让 UI 测试用上面那个装了 playwright 的
+      #    解释器（它自己会去找 ~/.cache/mini-media-pwvenv，
+      #    但显式给更稳 —— runner 上 HOME 未必是预期的位置）。
+      - name: 前端测试
+        run: |
+          export MM_PW_PYTHON="$HOME/.cache/mini-media-pwvenv/bin/python"
+          "$MM_PW_PYTHON" -c "import playwright, PIL; print('playwright ok')"
+          .venv/bin/python tests/run_all.py
+
+      # ── 装出来的到底是哪些版本（存档，方便对账）──────
+      - name: 记录依赖版本
+        run: .venv/bin/python -m pip freeze > "$RUNNER_TEMP/installed-requirements.txt"
+
+      - name: 上传依赖清单
+        uses: actions/upload-artifact@v4
+        with:
+          name: installed-requirements
+          path: ${{ runner.temp }}/installed-requirements.txt
+          retention-days: 7

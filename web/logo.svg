@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" width="36" height="36" role="img" aria-label="EPK数据库">
+  <!-- ⚠️ **这个文件是「EPK数据库」的 logo —— 全应用只有这一份**。
+       顶栏那个蓝方块、浏览器标签页的 favicon、桌面外壳的窗口图标
+       全部指向这个文件（改形状只改这里，不会各改各的走样）。
+
+       图形 = 顶栏原来那个内联 SVG：
+       蓝色圆角方块（Tailwind blue-600 = #2563eb，rounded-xl = 12px）
+       + 白色描边的公文包（stroke-width 2，24x24 网格）。
+
+       ⚠️ **为什么用 SVG 而不是 PNG**：
+       同一个图标要出现在 16px（favicon）、36px（顶栏）、512px（.app 图标）三处。
+       PNG 要为每种尺寸各存一份，放大就糊；
+       SVG 是矢量的，一份顶所有，而且**不用读像素**就能改。
+       （打包成 .app 时再用它转 .icns，见阶段57。）
+
+       ⚠️ 坐标换算：原来顶栏是 36px 的方块里放 20px 的图标（w-9 h-9 / w-5 h-5），
+       所以这里用 translate(8 8) scale(0.8333) 把 24 网格的图标缩到 20px 放正中。
+       改的时候照着这个换算来，别直接改 path —— 改了会和顶栏对不上。 -->
+  <rect x="0" y="0" width="36" height="36" rx="12" fill="#2563eb"/>
+  <g transform="translate(8 8) scale(0.833333)" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/>
+  </g>
+</svg>

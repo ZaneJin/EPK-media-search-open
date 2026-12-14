@@ -1,0 +1,35 @@
+# 语音转写（ASR）用的依赖。装在 **AI venv**。
+#
+# 装法（⚠️ 见下面「Python 版本」）：
+#   brew install python@3.12
+#   python3.12 -m venv "$HOME/Library/Application Support/MiniMedia/ai_env"
+#   "$HOME/Library/Application Support/MiniMedia/ai_env/bin/pip" \
+#       install -r requirements/asr.txt
+#
+# ⚠️ Python 版本：**3.12**（本机实测 3.12.16）。
+#    mlx 只发 cp310~cp314 的 wheel；3.15 要等 mlx 出 wheel 才装得上。
+#    ⚠️ **venv 和模型都必须放在内置盘**（不要放 exFAT 外接盘）——
+#       外接盘的簇是 1MB，MLX 的权重加载和音频临时文件会明显变慢。
+#
+# 干什么用：
+#   mlx-whisper  —— Whisper 推理（stage0/asr_worker.py）
+#   torch        —— silero VAD（asr_worker.py 用 torch.jit 加载 .jit 模型）
+#   opencc       —— 转写结果**入库前**转简体（asr_worker.py:286）
+#                   ⚠️ 缺了 opencc，库里会存进繁体，繁体查询就搜不到了。
+
+# MLX —— Apple Silicon 上的张量框架。会自动带上 mlx-metal（macOS 上的 GPU 后端）。
+mlx>=0.11,<1.0            # 实测 0.32.5
+
+# mlx-whisper —— Whisper 的 MLX 实现。
+#   ⚠️ 它自己就 require torch / numpy / scipy / numba / tiktoken / huggingface_hub，
+#      所以 torch 会被顺带装上 —— 那是**它要的**，不是 silero VAD 单独要的。
+mlx-whisper>=0.4,<0.5     # 实测 0.4.3
+
+# torch —— silero VAD 跑在 torch.jit 上。
+torch>=2.9,<3.0           # 实测 2.15.0
+
+# numpy —— VAD 的音频数组。
+numpy>=2.0,<3.0           # 实测 2.5.5
+
+# opencc —— 转写结果入库前转简体（asr_worker.py:286 / 299）。
+opencc-python-reimplemented>=0.1.6,<0.2    # 实测 0.1.7

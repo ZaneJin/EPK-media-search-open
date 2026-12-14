@@ -1,0 +1,77 @@
+EPK数据库（EPK Media Search）
+Copyright (C) 2026 ZaneJin
+
+本程序是自由软件：你可以按自由软件基础许可证（AGPL-3.0）条款重新分发
+和/或修改它 —— 详见本仓库根目录的 LICENSE 文件。
+
+本程序按「原样」提供，不附带任何担保；详见 AGPL-3.0 第 15、16 条。
+
+═══════════════════════════════════════════════════════════════
+第三方组件
+═══════════════════════════════════════════════════════════════
+
+本项目使用下列第三方软件。它们各自的完整许可条款随各自的发行包分发，
+本文件只列出出处和许可类型；逐条的详细清单见 MODEL_LICENSES.md。
+
+── 主程序 ────────────────────────────────────────────────────
+
+  fastapi                    MIT          © 2018 Sebastián Ramírez
+  starlette                  BSD-3-Clause  © 2018, [Encode OSS Ltd](https://www.encode.io)
+  uvicorn                    BSD-3-Clause  © 2017-present, [Encode OSS Ltd](https://www.encode.io)
+  pydantic                   MIT          © 2017-present, Samuel Colvin and other contributors
+  pillow                     MIT-CMU      © 2010 by Jeffrey A. Clark and contributors
+  opencc-python-reimplemented Apache-2.0  © 2019 BYVoid
+  pywebview                   BSD-3-Clause  © 2014-2024, Raman Mali and contributors
+  httptools                  MIT          © 2015 MagicStack Inc.
+  websockets                 BSD-3-Clause  © Aymeric Augustin and contributors
+  watchfiles                 MIT          © Samuel Colvin
+  anyio                      MIT          © 2018 Alex Grönholm and contributors
+  click                      BSD-3-Clause  © 2014 Pallets
+  idna                       BSD-3-Clause  © 2013-2026, Kim Davies
+  uvloop                     MIT          © 2015, E：有并行 uvloop 的贡献者
+  pyobjc (Cocoa/WebKit 绑定)  MIT          © 2010-2025, The PyObjC Project
+
+── 机器学习环境（各自独立的 venv）────────────────────────────
+
+  ultralytics (YOLOE)        AGPL-3.0     © Ultralytics — https://www.ultralytics.com/license
+  torch                       BSD-3-Clause © 2016- Facebook, Inc.
+  transformers                Apache-2.0   © 2018- The HuggingFace Inc.
+  open_clip_torch             MIT          © 2022- Phil Wang
+  mlx                         MIT          © 2023- Apple Inc.
+  mlx-whisper                 MIT          © 2023- mlx-community
+  onnxruntime                 MIT          © Microsoft Corporation
+  numpy                       BSD-3-Clause © 2005- NumPy Developers
+
+── 测试与打包 ────────────────────────────────────────────────
+
+  playwright                  Apache-2.0   © Microsoft Corporation
+  PyInstaller                 GPL-2.0-or-later（含例外） ©  Copyright (c) 2020- The PyInstaller Development Team
+
+═══════════════════════════════════════════════════════════════
+模型权重
+═══════════════════════════════════════════════════════════════
+
+本仓库**不包含**任何模型权重文件。以下仅列出本项目会用到、
+且各自带有独立许可声明的权重：
+
+  SigLIP ViT-SO400M-16-SigLIP-i18n-256
+      Apache-2.0 — 模型卡 front-matter 明示
+      https://huggingface.co/timm/ViT-SO400M-16-SigLIP-i18n-256
+
+  YOLOE 26l-seg（yoloe-26l-seg.pt）
+      AGPL-3.0 — 随 ultralytics 分发
+      https://docs.ultralytics.com/models/yoloe/
+
+  Whisper large-v3-turbo
+      MIT — https://huggingface.co/openai/whisper-large-v3-turbo
+
+  silero-vad
+      MIT — https://github.com/snakers4/silero-vad
+
+  InsightFace buffalo_l（det_10g.onnx / w600k_r50.onnx 等）
+      ⚠️ 上游声明：仅限非商业研究用途（non-commercial research use only）
+      https://github.com/deepinsight/insightface
+      → 商业使用前请自行向 InsightFace 确认授权。
+
+  手机端文本嵌入模型 mobileclip2_b.ts
+      随 ultralytics 分发，AGPL-3.0

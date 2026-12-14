@@ -1,0 +1,22 @@
+# 开发 / 测试用的依赖。装在**独立的测试 venv**（不要装进主 venv）。
+#
+# 装法（⚠️ PEP 668 挡住系统 pip install，所以要单独建 venv）：
+#   python3 -m venv ~/.cache/mini-media-pwvenv
+#   ~/.cache/mini-media-pwvenv/bin/pip install -r requirements/dev.txt
+#   ~/.cache/mini-media-pwvenv/bin/python -m playwright install chromium
+#
+# ⚠️ **装在 ~/.cache 而不是 /tmp** —— macOS 会定期清空 /tmp，
+#    实测清掉过一整个 venv。~/.cache 不会被清，重建一次能用很久。
+#
+# 干什么用：
+#   playwright —— UI 测试（tests/test_ui_*.py）
+#   pillow    —— UI 测试要造假 JPEG
+#
+# ⚠️ 测试脚本**不需要配任何环境变量**，自己会找 ~/.cache/mini-media-pwvenv。
+#    没装的话 UI 套件会**自动跳过**，其余套件照跑。
+
+# playwright —— UI 测试。
+playwright>=1.40,<2.0    # 实测 1.65.2
+
+# pillow —— UI 测试要造假 JPEG（浏览器只认真 JPEG）。
+pillow>=10.0,<14.0       # 实测 13.0.0

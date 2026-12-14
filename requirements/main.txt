@@ -1,0 +1,36 @@
+# 主程序（API 层 + 前端托管）用的依赖。
+#
+# 装在**主 venv**（项目根目录的 .venv）。
+# 装法：
+#   python3 -m venv .venv
+#   ./.venv/bin/pip install -r requirements/main.txt
+#
+# ⚠️ Python 版本：3.12 ~ 3.15 都跑得起来（实测主 venv 是 3.15.2）。
+#
+# ⚠️ 这份清单**只列代码直接 import 的**包，传递依赖交给 pip 解析。
+#    下限是「低于这个版本确认过不能用」，注释里是本机实测通过的版本。
+
+# FastAPI —— HTTP 接口层（stage0/api.py）。
+fastapi>=0.115,<1.0        # 实测 0.165.0
+
+# uvicorn —— ASGI 服务器。standard extra 带 uvloop / httptools / watchfiles。
+uvicorn[standard]>=0.30,<1.0    # 实测 0.54.0
+
+# Pillow —— 缩略图生成（stage0/thumbs.py、stage0/frames.py）。
+pillow>=10.0,<14.0         # 实测 13.0.0
+
+# opencc —— 繁体 → 简体。
+#   ⚠️ **不是可选的**：stage0/transcript.py 的查询端要靠它把繁体查询转成简体，
+#      没装就静默退化成「搜不到繁体」（不报错，只是搜不出来）。
+#      纯 Python 实现，没有编译依赖。
+opencc-python-reimplemented>=0.1.6,<0.2    # 实测 0.1.7
+
+# pywebview —— 桌面外壳（desktop.py，阶段56）。
+#   ⚠️ **只有桌面外壳需要它** —— 纯服务器模式（run_api.sh）用不到。
+#      但它**必须装在主 venv 里**：外壳要 import 同一个 api 模块，
+#      另起一个 venv 就得把 fastapi 那些再装一遍，不划算。
+#   ⚠️ 在 macOS 上它会拉进 pyobjc（Cocoa / WebKit 绑定）——
+#      装完主 venv 会胖个十几 MB，但不影响功能。
+#   ⚠️ 它要 GUI 主线程，所以外壳的 uvicorn 只能起在后台线程
+#      （见 desktop.py 里的说明）。
+pywebview>=6.0,<7.0     # 实测 6.2.1

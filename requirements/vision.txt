@@ -1,0 +1,59 @@
+# 视觉检索 + 空镜检测用的依赖。装在 **vision venv**。
+#
+# 装法：
+#   python3.12 -m venv "$HOME/Library/Application Support/MiniMedia/vision_env"
+#   "$HOME/Library/Application Support/MiniMedia/vision_env/bin/pip" \
+#       install -r requirements/vision.txt
+#
+# ⚠️ Python 版本：**3.12**（本机实测 3.12.16）。
+#    这套东西依赖重（torch + torchvision 就要 1 GB 多），3.15 的 wheel 覆盖不全。
+#
+# 干什么用：
+#   open_clip_torch —— SigLIP 图文跨模态检索（stage0/embed_worker.py）
+#   ultralytics     —— YOLOE 开放词汇检测，做「空镜 / 有人」判定（stage0/detect_worker.py）
+#
+# ⚠️ **两个 worker 共用这一个 venv**（都用 MINIMEDIA_VISION_ENV）。
+#    它们都 import torch，但依赖树打架：
+#      - open_clip 要 torchvision / timm / transformers / ftfy / regex
+#      - ultralytics 要 opencv-python（非 headless）/ matplotlib / polars
+#    所以这份清单里两套都得装齐。
+
+# torch —— 两个 worker 都用。SigLIP 走 MPS（Apple Silicon GPU）。
+torch>=2.9,<3.0           # 实测 2.15.0
+
+# torchvision —— open_clip 的硬依赖（open_clip 声明 requires torchvision）。
+torchvision>=0.24,<1.0    # 实测 0.29.2
+
+# open_clip —— SigLIP 的加载器。
+#   ⚠️ 它的依赖树里 **transformers 和 timm 都是必需的**：
+#      - timm：SigLIP 的 vision_cfg.timm_model_name 要用它建 backbone
+#      - transformers：open_clip 的 HFTokenizer 里直接 `from transformers import AutoTokenizer`
+#      ⚠️ 模型目录是 **open_clip 格式**（open_clip_config.json），不是 timm 仓库格式。
+open_clip_torch>=4.0,<5.0    # 实测 4.2.2
+
+# timm —— open_clip 声明 requires timm>=1.0.30。
+timm>=1.0.30,<2.0         # 实测 1.0.31
+
+# transformers —— open_clip 的 HFTokenizer 要它（AutoTokenizer.from_pretrained）。
+transformers>=4.40,<6.0   # 实测 5.25.1
+
+# ultralytics —— YOLOE 检测。
+#   ⚠️ **licensing**：Ultralytics 用的是自己的许可，不是 MIT/BSD。
+#      商用前必须自己复核（https://www.ultralytics.com/license）。
+#   ⚠️ 装它会把 ultralytics-platform / ultralytics-thop 一起带进来。
+ultralytics>=8.4,<9.0     # 实测 8.4.225
+
+# opencv-python —— ultralytics 声明 requires opencv-python（非 headless）。
+#   ⚠️ **注意别写成 opencv-python-headless** —— ultralytics 要的是带 GUI 的那个。
+#   ⚠️ 而且 face_env 装的是 headless 版（见 face.txt），两个 venv 不一样，别搞混。
+opencv-python>=4.7,<6.0   # 实测 5.1.0.95
+
+# numpy —— 图像数组。
+numpy>=2.0,<3.0           # 实测 2.5.5
+
+# pillow —— 打开帧图。
+pillow>=10.0,<14.0        # 实测 13.0.0
+
+# matplotlib / polars —— ultralytics 的硬依赖。
+matplotlib>=3.3,<4.0      # 实测 3.11.2
+polars>=0.20,<3.0         # 实测 2.2.0

@@ -1,0 +1,23 @@
+# 打包成 .app 用的依赖。装在**主 venv**（跟主程序同一个）。
+#
+# 装法：
+#   python3 -m pip install -r requirements/build.txt
+#   （或者直接跑 build_app.sh —— 它会自己装）
+#
+# ⚠️ **只在这台机器上打包时需要** ——
+#    装了 .app 的用户**不需要**这个（.app 里已经打进去了）。
+#
+# 干什么用：
+#   pyinstaller —— 把 Python 程序冻成可执行文件，再打成 macOS 的 .app
+#
+# ⚠️ **版本对 Python 3.15 要留意**：
+#    本机实测 3.15.2 + PyInstaller 6.22.3 能用。
+pyinstaller>=6.0,<7.0     # 实测 6.22.3
+
+# ⚠️ **生成 .icns 要把 SVG 渲染成 PNG**（iconutil 只认 PNG）——
+#    cairosvg 需要系统的 cairo 库（macOS: brew install cairo）。
+#    ⚠️ 这份清单**不列**它：build_app.sh 会自己在
+#    ~/.cache/mini-media-svgvenv 建一个独立的 venv 装它
+#    （不要往主 venv 里塞 —— 主 venv 要保持干净）。
+#    装不上就退回「用 512 的 PNG 放大」—— 只是图标会有点软。
+# cairosvg>=2.7,<3.0

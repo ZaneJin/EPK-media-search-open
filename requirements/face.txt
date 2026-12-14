@@ -1,0 +1,31 @@
+# 人脸识别用的依赖。装在 **face venv**。
+#
+# 装法：
+#   python3.12 -m venv "$HOME/Library/Application Support/MiniMedia/face_env"
+#   "$HOME/Library/Application Support/MiniMedia/face_env/bin/pip" \
+#       install -r requirements/face.txt
+#
+# ⚠️ Python 版本：**3.12**（本机实测 3.12.16）。
+#
+# 干什么用：
+#   onnxruntime —— 跑 InsightFace 的 buffalo_l 检测模型（face_worker.py）
+#   opencv      —— 人脸裁剪 / 对齐 / 缩放
+#   numpy       —— 特征数组
+#
+# ⚠️ **licensing**：InsightFace 的**模型和代码许可不同** ——
+#    商业使用前必须向上游单独确认授权。**别把 face_env 的东西直接打进商业 app。**
+#
+# ⚠️ 这个 venv **故意很轻**（本机实测只有 203 MB）：
+#    它跟 vision_env 分开，就是因为 ultralytics 那一大坨依赖跟它打架。
+#    单独一个 env 是踩过坑的结论，不要合并。
+
+# onnxruntime —— InsightFace 的检测 / 识别模型都是 onnx。
+onnxruntime>=1.20,<2.0   # 实测 1.32.0
+
+# opencv —— 人脸裁剪和预处理。
+#   ⚠️ **这里是 headless 版**，跟 vision_env 的 opencv-python 不一样：
+#      face_env 不跑 ultralytics，不需要 GUI；headless 装起来更小。
+opencv-python-headless>=4.7,<6.0    # 实测 5.1.0.95
+
+# numpy —— 人脸特征数组。
+numpy>=2.0,<3.0         # 实测 2.5.5
