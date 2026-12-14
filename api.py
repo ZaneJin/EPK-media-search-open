@@ -2668,6 +2668,39 @@ def api_resume_job(job_id: int) -> dict[str, Any]:
 
 # ---------- 搜索 ----------
 
+def _as_text(value: Any, default: str = "") -> str:
+    """把参数转成纯文本（拿不到就用默认值）。
+
+    ⚠️ **FastAPI 的 `Query(...)` 默认值不是一个 str** ——
+       是个 FieldInfo 对象。走 HTTP 时框架会把它换成真值；
+       但**直接调这个函数**（测试里有几处这么干）拿到的就是那个对象，
+       拿它 .split() 直接 AttributeError。
+
+       ⚠️ 这个坑跟 `_as_int` 是同一个：
+       加了 `dir` / `ext` 两个筛选参数之后，
+       `api.api_search_person(...)` 没传 → 炸在 `_split_csv(dir)`。
+    """
+    if isinstance(value, str):
+        return value
+    return default
+
+
+def _as_bool(value: Any, default: bool = False) -> bool:
+    """把参数转成 bool。
+
+    ⚠️ 同样的坑，但更阴险：`Query(False)` 是**真值**（FieldInfo 没定义
+       `__bool__`）→ 不转的话，「不限拍摄日期」会被当成「含未标注日期」，
+       **结果悄悄多了一批**。所以这里必须转。
+    """
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.strip().lower() in ("1", "true", "yes", "on")
+    if isinstance(value, int):
+        return bool(value)
+    return default
+
+
 def _split_csv(raw: Optional[str]) -> tuple[str, ...]:
     """把逗号分隔的查询参数拆成元组（去空白、丢空串、去重、保持顺序）。"""
     if not raw:
@@ -2696,16 +2729,16 @@ def _parse_filters(*, dir: Optional[str], ext: Optional[str], tag: Optional[str]
     """
     try:
         return Filters(
-            dirs=_split_csv(dir),
-            exts=_split_csv(ext),
-            tags=_split_csv(tag),
-            size_min=size_min,
-            size_max=size_max,
-            date_from=parse_date(date_from or "") if date_from else None,
-            date_to=parse_date(date_to or "", end_of_day=True) if date_to else None,
-            shot_from=parse_shot_date(shot_from or "") if shot_from else None,
-            shot_to=parse_shot_date(shot_to or "") if shot_to else None,
-            shot_undated=shot_undated,
+            dirs=_split_csv(_as_text(dir)),
+            exts=_split_csv(_as_text(ext)),
+            tags=_split_csv(_as_text(tag)),
+            size_min=_as_int(size_min, None),
+            size_max=_as_int(size_max, None),
+            date_from=parse_date(_as_text(date_from)) if date_from else None,
+            date_to=parse_date(_as_text(date_to), end_of_day=True) if date_to else None,
+            shot_from=parse_shot_date(_as_text(shot_from)) if shot_from else None,
+            shot_to=parse_shot_date(_as_text(shot_to)) if shot_to else None,
+            shot_undated=_as_bool(shot_undated),
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -3538,7 +3571,7 @@ def _slice_page(rows: list, offset: int, limit: int) -> tuple[list, int]:
     return rows[offset:offset + limit], total
 
 
-def _as_int(value: Any, default: int) -> int:
+def _as_int(value: Any, default: int | None) -> int | None:
     """把参数转成 int（取不到就用默认值）。
 
     ⚠️ **FastAPI 的 `Query(...)` 默认值不是一个 int** ——
