@@ -196,19 +196,28 @@ def main() -> int:
             measured = ae.transcript_bytes(con)
             R.check("已转写 2 个", n_done, 2)
             R.check("已转写总时长 1500 秒", done_dur, 1500.0)
-            R.check_true("转写相关表的字节数 > 0",
-                         measured is not None and measured > 0, repr(measured))
+            # ⚠️ **measured 可能是 None** ——
+            #    transcript_bytes() 用 SQLite 的 `dbstat` 虚表，
+            #    编译时没开 SQLITE_ENABLE_DBSTAT_VTAB 就没有它
+            #    （CI runner 的 python 就是这种 —— 实测踩过：
+            #     measured=None → 后面 measured / (1500/3600) 直接 TypeError 崩掉）。
+            #    这是**环境限制，不是代码问题** → 跳过，不要失败。
+            if measured is None:
+                R.skip("实测字节数（样本够大 → 用实测）",
+                       "这个 Python 的 SQLite 没编译 dbstat 虚表")
+            else:
+                R.check_true("转写相关表的字节数 > 0", measured > 0, repr(measured))
 
-            e = ae.estimate(con, str(db))
-            R.check("样本够大 → 用实测", e["db_source"], "measured")
-            R.check_true("实测每小时字节数 = 字节 ÷ 时长",
-                         approx(e["bytes_per_hour"], measured / (1500.0 / 3600.0), 0.2),
-                         f"{e['bytes_per_hour']} vs {measured / (1500.0 / 3600.0)}")
-            want = int(e["duration_s"] / 3600.0 * measured / (1500.0 / 3600.0)
-                       * ae.SAFETY_MARGIN)
-            R.check_true("增长 = 时长 × 每小时字节 × 1.5",
-                         abs(e["db_growth_bytes"] - want) <= 1,
-                         f"{e['db_growth_bytes']} vs {want}")
+                e = ae.estimate(con, str(db))
+                R.check("样本够大 → 用实测", e["db_source"], "measured")
+                R.check_true("实测每小时字节数 = 字节 ÷ 时长",
+                             approx(e["bytes_per_hour"], measured / (1500.0 / 3600.0), 0.2),
+                             f"{e['bytes_per_hour']} vs {measured / (1500.0 / 3600.0)}")
+                want = int(e["duration_s"] / 3600.0 * measured / (1500.0 / 3600.0)
+                           * ae.SAFETY_MARGIN)
+                R.check_true("增长 = 时长 × 每小时字节 × 1.5",
+                             abs(e["db_growth_bytes"] - want) <= 1,
+                             f"{e['db_growth_bytes']} vs {want}")
         finally:
             con.close()
 

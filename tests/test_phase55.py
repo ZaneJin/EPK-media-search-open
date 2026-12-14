@@ -299,8 +299,20 @@ finally:
     api.CONFIG_PATH = old_cfg
 
 # ── L. 测试模式不许写用户真实配置 ──────────────────────────
-R.section("L. 测试模式不许写用户的真实配置")
+R.section("L. 测试模式不许写用户真实配置")
 R.check_true("当前是测试模式（MM_CONFIG 有值）", api.IS_TEST_MODE)
+
+# ⚠️⚠️ **这个测试绝对不能碰用户的真实配置** ——
+#    以前它写死了两件事：
+#      1. 断言「用户真实配置一定存在」
+#      2. 断言失败时从 except 里读它的内容
+#    在新装的机器 / CI runner 上那个文件压根不存在 → FileNotFoundError
+#    → 套件崩 → **finally 里的还原不执行** → 用户真实配置被冲掉。
+#    （实测踩过：把 root 冲成了 /KEEP-ME。）
+#    所以现在：**只读不写**。原来没有 → 断言「还是没被创建出来」；
+#    原来有 → 断言「内容一个字没变」。
+_real_existed = api.REAL_CONFIG_PATH.is_file()
+_real_before = (api.REAL_CONFIG_PATH.read_bytes() if _real_existed else None)
 old_cfg = api.CONFIG_PATH
 api.CONFIG_PATH = api.REAL_CONFIG_PATH      # ← 模拟「测试忘了改回来」
 try:
@@ -309,11 +321,25 @@ try:
                  "save_config 竟然写成功了")
 except RuntimeError as e:
     R.check_true("守卫生效（直接报错）", "不允许写" in str(e))
-    R.check_true("真实配置没被动", api.REAL_CONFIG_PATH.is_file())
-    kept = json.loads(api.REAL_CONFIG_PATH.read_text(encoding="utf-8"))
-    R.check_true("真实配置的内容没变", kept["root"] != "/R")
+    if _real_existed:
+        R.check_true("真实配置没被动", api.REAL_CONFIG_PATH.is_file())
+        kept = json.loads(api.REAL_CONFIG_PATH.read_text(encoding="utf-8"))
+        R.check_true("真实配置的内容没变", kept["root"] != "/R")
+        R.check("真实配置的内容一个字没动", kept.get("root"),
+                json.loads(_real_before.decode("utf-8")).get("root"))
+    else:
+        # 本来就没有 → 守卫之后也还是不能有
+        R.check_true("真实配置没被创建出来", not api.REAL_CONFIG_PATH.exists())
 finally:
     api.CONFIG_PATH = old_cfg
+    # 兜底：万一上面哪一步真的写了，把原样还回去
+    try:
+        if _real_before is None:
+            api.REAL_CONFIG_PATH.unlink(missing_ok=True)
+        else:
+            api.REAL_CONFIG_PATH.write_bytes(_real_before)
+    except OSError:
+        pass
 
 # ── M. 老格式的相对路径也按配置文件目录解析 ─────────────────
 R.section("M. 老格式（root + db + cache_dir）的相对路径基准与新格式一致")

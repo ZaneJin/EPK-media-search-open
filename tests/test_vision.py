@@ -137,8 +137,11 @@ print(json.dumps({'n': len(res), 'blocked': W._blocked}))
         # 跑起来只会报 ModuleNotFoundError，测不到「离线能不能跑」。
         import vision_pipeline as _vp
         vpy = _vp.vision_env_python()
-        R.check_true("vision venv 在（离线测试需要它）", vpy is not None, "")
+        # ⚠️ **没装 vision venv 要「跳过」，不能「失败」** ——
+        #    CI 上不装那三套 ML 环境（2.8GB + 要 Python 3.12）。
+        #    缺环境不是代码的问题，写成断言会让 CI 一上来就红。
         if vpy is None:
+            R.skip("worker 离线跑完", "没装 vision venv（./setup.sh --ml）")
             return R.finish()
         # ⚠️ **没装模型就跳过** —— 模型 2.8GB，不会跟着仓库走，
         #    CI 上必然没有。缺模型不是代码的问题。
