@@ -115,6 +115,7 @@ ALL_TESTS = [
     ("test_ui_phase56b.py", "阶段56 补充：三个状态块不能同时露出来 + 端口提示", True),
     ("test_phase57.py", "阶段57 打包成 .app（单实例 / 日志 / 授权 / CORS）", False),
     ("test_ui_phase58.py", "阶段58 簇内多选（素材级）+ 返回按钮", True),
+    ("test_ui_phase61.py", "阶段61 筛选只对当前功能生效", True),
 ]
 
 

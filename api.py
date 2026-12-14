@@ -3570,6 +3570,9 @@ def api_search_person(
         None, description="阶段21b：「其他」里限定某个子簇"),
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0, description="阶段51：跳过前 N 个（分页用）"),
+    # ---- 阶段61：顶栏的「筛选」是三个功能共用的，「搜人物」也得能筛 ----
+    dir: Optional[str] = Query(None, description="按目录筛（相对 root 的路径前缀），逗号分隔多个"),
+    ext: Optional[str] = Query(None, description="按扩展名筛（jpg/png/mp4），逗号分隔多个"),
     db: Optional[str] = Query(None),
 ) -> PersonSearchResponse:
     """按人筛素材（素材级）。
@@ -3580,6 +3583,12 @@ def api_search_person(
     ⚠️ 阶段51：加了**分页**（`limit` + `offset`）。
        以前 limit 上限 500，超出的**看不到** ——
        用户反馈「搜索结果没有显示完全」。现在总数照样给，只是分页取。
+
+    ⚠️ 阶段61：支持**目录 / 扩展名筛选**。
+       以前只有「搜文件名」和「搜说过的内容」认筛选，
+       「搜人物」和「搜画面内容」不认 ——
+       用户在「搜人物」里选了目录，结果却跑去了「搜文件名」。
+       （那个是前端的锅：改筛选时写死了调「搜文件名」的加载器。）
     """
     db_path = str(resolve_dir(db)) if db else load_config()["db"]
     # ⚠️ 阶段51：直接调这个函数时 offset / limit 拿到的可能是 Query 对象
@@ -3587,13 +3596,21 @@ def api_search_person(
     limit = max(1, min(500, _as_int(limit, 50)))
     offset = max(0, _as_int(offset, 0))
     data_dir = _data_dir_of(db_path)
+    # ⚠️ 阶段61：筛选片段（跟 /api/search 用**同一份** filter_sql，
+    #    别处改了一边的规则，另一边就悄悄不一样了）。
+    f = _parse_filters(dir=dir, ext=ext, tag=None, size_min=None, size_max=None,
+                        date_from=None, date_to=None,
+                        shot_from=None, shot_to=None, shot_undated=False)
+    where_extra, params_extra = filter_sql(f)
     con = connect(db_path)
     try:
         prefs.ensure_schema(con)
         name = (q or "").strip()
         if other:
             raw = _slice_page(
-                prefs.other_assets(con, cluster_id=other_cluster, limit=_ALL_ROWS),
+                prefs.other_assets(con, cluster_id=other_cluster, limit=_ALL_ROWS,
+                                   where_extra=where_extra,
+                                   params_extra=params_extra),
                 offset, limit)
             return PersonSearchResponse(query=name, other=True,
                                         count=len(raw[0]), total=raw[1],
@@ -3611,7 +3628,9 @@ def api_search_person(
                                 if name == (c.get("label") or "")]
         if person_ids:
             raw = _slice_page(
-                prefs.person_assets(con, person_ids, limit=_ALL_ROWS),
+                prefs.person_assets(con, person_ids, limit=_ALL_ROWS,
+                                    where_extra=where_extra,
+                                    params_extra=params_extra),
                 offset, limit)
             return PersonSearchResponse(query=name, person_ids=person_ids,
                                         count=len(raw[0]), total=raw[1],
@@ -4085,6 +4104,9 @@ def api_search_scene(
     by_asset: bool = Query(True,
                            description="true=按素材聚合（一段素材只出一行）；"
                                        "false=按帧（每一帧命中出一行）"),
+    # ---- 阶段61：顶栏的「筛选」是三个功能共用的，「搜画面内容」也得能筛 ----
+    dir: Optional[str] = Query(None, description="按目录筛（相对 root 的路径前缀），逗号分隔多个"),
+    ext: Optional[str] = Query(None, description="按扩展名筛（jpg/png/mp4），逗号分隔多个"),
 ) -> SceneSearchResponse:
     """搜「画面里有什么」。
 
@@ -4139,6 +4161,18 @@ def api_search_scene(
         #    vec.search 本来就把所有向量都算一遍分（top_k 只影响截断），
         #    聚合也就是遍历一遍帧 —— 都是 O(帧数)。
         hits = vec.search(con, qvec, top_k=_ALL_ROWS, vectors=all_vectors)
+        # ⚠️ 阶段61：按目录 / 扩展名筛。
+        #    筛选**在分页之前**做 —— 不然 total 和翻页都对不上。
+        #    用跟 /api/search 同一份 filter_sql()（别处改规则，这边就悄悄不一样了）。
+        f = _parse_filters(dir=dir, ext=ext, tag=None, size_min=None,
+                            size_max=None, date_from=None, date_to=None,
+                            shot_from=None, shot_to=None, shot_undated=False)
+        where_extra, params_extra = filter_sql(f)
+        if where_extra:
+            _ok_ids = {int(r[0]) for r in con.execute(
+                "SELECT a.asset_id FROM assets a WHERE " + where_extra,
+                tuple(params_extra))}
+            hits = [h for h in hits if int(h["asset_id"]) in _ok_ids]
         total = len(hits)
         if by_asset:
             # 聚合到**素材**级（一个素材只出一行，取它最高分那一帧）。

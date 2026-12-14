@@ -832,20 +832,31 @@ def calibrate(con: sqlite3.Connection, person_id: int, *,
 # ---------- 按人物查素材 / 「其他」 ----------
 
 def person_assets(con: sqlite3.Connection, person_ids: Iterable[int], *,
-                  limit: int = 200) -> list[dict[str, Any]]:
+                  limit: int = 200,
+                  where_extra: str = "",
+                  params_extra: Iterable[Any] = ()) -> list[dict[str, Any]]:
     """按参考人物查素材（素材级，按命中帧数从多到少）。
 
     多个 person_id 一起传 = 「这些人**都**出镜」的素材（AND）。
     每项 `{"asset_id", "path", "sha256", "hits", "frames": [(frame_idx, face_idx, conf)]}`。
+
+    ⚠️ **where_extra / params_extra**（阶段61）：
+    顶栏的「筛选」是三个功能共用的，所以「搜人物」也得能筛。
+    片段里的表别名固定是 `a`（assets）—— 跟 `filter_sql()` 对得上。
     """
     ids = sorted({int(p) for p in person_ids if p is not None})
     if not ids:
         return []
     marks = ",".join("?" * len(ids))
-    rows = con.execute(
-        "SELECT asset_id, frame_idx, face_idx, conf, person_id "
-        f"FROM face_detections WHERE person_id IN ({marks}) "
-        "ORDER BY asset_id, frame_idx, face_idx", tuple(ids)).fetchall()
+    sql = ("SELECT fd.asset_id, fd.frame_idx, fd.face_idx, fd.conf, fd.person_id "
+           "FROM face_detections fd JOIN assets a ON a.asset_id = fd.asset_id "
+           f"WHERE fd.person_id IN ({marks})")
+    params: list[Any] = list(ids)
+    if where_extra:
+        sql += " AND (" + where_extra + ")"
+        params.extend(params_extra)
+    sql += " ORDER BY fd.asset_id, fd.frame_idx, fd.face_idx"
+    rows = con.execute(sql, tuple(params)).fetchall()
     by_asset: dict[int, list[tuple[int, int, float, int]]] = {}
     for aid, fidx, face_idx, conf, pid in rows:
         by_asset.setdefault(int(aid), []).append(
@@ -869,17 +880,27 @@ def person_assets(con: sqlite3.Connection, person_ids: Iterable[int], *,
 
 
 def other_assets(con: sqlite3.Connection, *, cluster_id: int | None = None,
-                 limit: int = 200) -> list[dict[str, Any]]:
-    """「其他」组（不属于任何参考人物）的素材。可再限定某个簇。"""
-    sql = ("SELECT asset_id, frame_idx, face_idx, conf FROM face_detections "
-           "WHERE person_id IS NULL")
-    params: tuple = ()
+                 limit: int = 200,
+                 where_extra: str = "",
+                 params_extra: Iterable[Any] = ()) -> list[dict[str, Any]]:
+    """「其他」组（不属于任何参考人物）的素材。可再限定某个簇。
+
+    ⚠️ **where_extra / params_extra**（阶段61）：跟 `person_assets` 一样，
+    「搜人物」的簇内视图也要能套用顶栏的筛选。
+    """
+    sql = ("SELECT fd.asset_id, fd.frame_idx, fd.face_idx, fd.conf "
+           "FROM face_detections fd JOIN assets a ON a.asset_id = fd.asset_id "
+           "WHERE fd.person_id IS NULL")
+    params: list[Any] = []
     if cluster_id is not None:
-        sql += " AND cluster_id=?"
-        params = (int(cluster_id),)
-    sql += " ORDER BY asset_id, frame_idx, face_idx"
+        sql += " AND fd.cluster_id=?"
+        params.append(int(cluster_id))
+    if where_extra:
+        sql += " AND (" + where_extra + ")"
+        params.extend(params_extra)
+    sql += " ORDER BY fd.asset_id, fd.frame_idx, fd.face_idx"
     by_asset: dict[int, list[tuple[int, int, float]]] = {}
-    for aid, fidx, face_idx, conf in con.execute(sql, params):
+    for aid, fidx, face_idx, conf in con.execute(sql, tuple(params)):
         by_asset.setdefault(int(aid), []).append(
             (int(fidx), int(face_idx), float(conf or 0.0)))
     out: list[dict[str, Any]] = []

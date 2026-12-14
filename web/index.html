@@ -1916,6 +1916,17 @@ AI 读结果时必须跳过它；人照常可以检索和查看。">审核敏感
       return filters.dirs.join(',');
     }
 
+    // ⚠️ 阶段61：把**目录 / 扩展名**筛选塞进 URLSearchParams。
+    //
+    //    为什么要抽出来：「搜文件名」「搜说过的内容」「搜画面内容」
+    //    「搜人物」四个都要带筛选，各写一遍早晚会漏一个 ——
+    //    漏的那个表现就是「在那个功能里选筛选，结果跑到别的功能去了」。
+    function applyFilterParams(params) {
+      if (filters.dirs.length) params.set('dir', dirsParam());
+      if (filters.ext) params.set('ext', filters.ext);
+      return params;
+    }
+
     // 拼出请求 URL。筛选参数全部走 query string。
     function buildSearchUrl(query, page = 1) {
       const params = new URLSearchParams();
@@ -2693,12 +2704,52 @@ AI 读结果时必须跳过它；人照常可以检索和查看。">审核敏感
     //    （反过来也一样：切回「搜台词」时条件还在。）
     function refreshBothBoards() {
       if (currentBoard === 'vision') {
-        loadVisualAssets();
+        refreshVisionByMode();
       } else {
         const val = document.getElementById('search-input').value;
         if (searchMode === 'content') searchContent(val);
         else searchMedia(val);
       }
+    }
+
+    // 筛选变了 → **按当前功能**重画「看画面」的结果。
+    //
+    // ⚠️⚠️ 阶段61 修的 bug（用户报的）：
+    //    以前 refreshBothBoards() 在「看画面」板块里**写死**调
+    //    loadVisualAssets() —— 那是**「搜文件名」**的数据源
+    //    （/api/empty-assets）。
+    //    于是在「搜人物」或「搜画面内容」里改一个筛选条件，
+    //    结果区就被换成了**搜文件名**的结果 ——
+    //    看着像「筛选自己跳到别的功能去了」。
+    //
+    //    现在三个功能各走各的：
+    //      搜文件名   → loadVisualAssets()
+    //      搜画面内容 → searchScene(q)（没词就空态）
+    //      搜人物     → 保持当前的浏览层级
+    //                    （别因为改个筛选就把人从簇里踢出去）
+    function refreshVisionByMode() {
+      if (visionMode === 'person') {
+        if (personView === 'other') {
+          // 「其他」里列的是**簇**，不是素材 —— 目录/扩展名对它没有意义。
+          // 就地重画（内容不变），**别跳去别的功能**。
+          renderOtherClusters(otherClustersCache || []);
+          return;
+        }
+        if (personView === 'cluster') {
+          // 簇里列的是**素材** → 重新拉一次，这次带上筛选。
+          showOtherCluster(otherClusterId);
+          return;
+        }
+        searchPerson();
+        return;
+      }
+      const q = (document.getElementById('vision-search-input').value || '').trim();
+      if (visionMode === 'scene') {
+        if (q) searchScene(q);
+        else showSceneEmpty();
+        return;
+      }
+      loadVisualAssets();
     }
 
     // ---------- 阶段12：搜索模式开关 ----------
@@ -6598,6 +6649,8 @@ AI 读结果时必须跳过它；人照常可以检索和查看。">审核敏感
       try {
         const params = new URLSearchParams();
         params.set('q', q);
+        // ⚠️ 阶段61：带上顶栏的筛选（目录 / 扩展名）。
+        applyFilterParams(params);
         // ⚠️ 阶段51：以前 limit=50 —— 超过 50 个就**看不到**了
         //    （用户反馈「搜索结果没有显示完全」）。
         //    现在跟「搜台词」一样：每页 20 条 + offset，翻页看全部。
@@ -6902,6 +6955,10 @@ AI 读结果时必须跳过它；人照常可以检索和查看。">审核敏感
       try {
         const params = new URLSearchParams();
         ids.forEach((i) => params.append('person', String(i)));
+        // ⚠️ 阶段61：带上顶栏的筛选（目录 / 扩展名）。
+        //    以前不传 → 「搜人物」里选筛选，结果不会变，
+        //    用户会以为筛选坏了（或者像现在这样跑到「搜文件名」去了）。
+        applyFilterParams(params);
         // ⚠️ 阶段51：以前 limit=500 —— 超过 500 个就**看不到**了
         //    （用户反馈「搜索结果没有显示完全」）。
         //    现在跟「搜台词」一样：每页 20 条 + offset，翻页看全部。
@@ -7238,6 +7295,8 @@ AI 读结果时必须跳过它；人照常可以检索和查看。">审核敏感
         const params = new URLSearchParams();
         params.set('other', '1');
         if (cid != null) params.set('other_cluster', String(cid));
+        // ⚠️ 阶段61：带上顶栏的筛选（目录 / 扩展名）。
+        applyFilterParams(params);
         params.set('limit', '500');
         const res = await fetch(`${API}/api/search-person?${params.toString()}`);
         if (!res.ok) throw new Error('HTTP ' + res.status);
