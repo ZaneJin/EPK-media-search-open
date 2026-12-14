@@ -30,7 +30,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from mini_media_db import (DB_PATH, SORTS, Filters, backfill_shot_dates, check_changes,
+from mini_media_db import (DB_PATH, Filters, backfill_shot_dates, check_changes,
                              duplicates, duplicates_summary, facets, filter_sql, fts_query,
                              init_db, index_health,
                              parse_date, parse_shot_date, rebuild_index, scan,
@@ -887,8 +887,7 @@ class SearchResponse(BaseModel):
     total: int = 0
     # 阶段5.3：实际生效的筛选条件，回显给前端（它要显示筛选标签）
     filters: dict[str, Any] = Field(default_factory=dict)
-    # 阶段5.3：当前排序方式
-    sort: str = "relevance"
+    # ⚠️ 阶段62：原来这里还有 `sort`（当前排序方式）—— 排序功能已删。
 
 
 # ---------- 阶段11：搜「视频里说的某句话」 ----------
@@ -2762,9 +2761,6 @@ def api_search(
     shot_from: Optional[str] = Query(None, description="拍摄日期下限，YYYY-MM-DD"),
     shot_to: Optional[str] = Query(None, description="拍摄日期上限，YYYY-MM-DD（含当天）"),
     shot_undated: bool = Query(False, description="只看认不出拍摄日期的素材"),
-    sort: str = Query("relevance",
-                      description="排序：relevance/mtime_desc/mtime_asc/size_desc/size_asc/"
-                                  "shot_desc/shot_asc"),
 ) -> SearchResponse:
     """搜索 + 筛选。
 
@@ -2772,9 +2768,6 @@ def api_search(
     直接按筛选条件列出素材。这样「这个月拍的 jpg，超过 5MB」
     这种条件不需要先想出一个关键词。
     """
-    if sort not in SORTS:
-        raise HTTPException(status_code=400, detail=f"bad sort: {sort}")
-
     f = _parse_filters(
         dir=dir, ext=ext, tag=tag, size_min=size_min, size_max=size_max,
         date_from=date_from, date_to=date_to,
@@ -2784,7 +2777,7 @@ def api_search(
     con = connect(db_path)
     try:
         try:
-            rows = search(con, q, filters=f, sort=sort, limit=limit, offset=offset)
+            rows = search(con, q, filters=f, limit=limit, offset=offset)
             total = search_count(con, q, filters=f)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -2807,7 +2800,7 @@ def api_search(
         for r in rows
     ]
     return SearchResponse(query=q, count=len(hits), hits=hits, total=total,
-                          filters=f.as_dict(), sort=sort)
+                          filters=f.as_dict())
 
 
 # ---------- 阶段11：搜「视频里说的某句话」 ----------
@@ -2832,9 +2825,6 @@ def api_search_content(
     shot_from: Optional[str] = Query(None, description="拍摄时间下限，YYYY-MM-DD"),
     shot_to: Optional[str] = Query(None, description="拍摄时间上限，YYYY-MM-DD（含当天）"),
     shot_undated: bool = Query(False, description="只看认不出拍摄日期的素材"),
-    sort: str = Query("relevance",
-                      description="排序：relevance/mtime_desc/mtime_asc/"
-                                  "shot_desc/shot_asc/size_desc/size_asc"),
 ) -> ContentSearchResponse:
     """搜「视频里说了一句什么」。
 
@@ -2863,18 +2853,18 @@ def api_search_content(
     try:
         rows = (tx.search_content_assets(
                     con, q, limit=limit, offset=offset,
-                    where_extra=where_extra, params_extra=params_extra, sort=sort)
+                    where_extra=where_extra, params_extra=params_extra)
                 if by_asset else
                 tx.search_content(con, q, limit=limit, offset=offset,
                                   where_extra=where_extra,
-                                  params_extra=params_extra, sort=sort))
+                                  params_extra=params_extra))
         # ⚠️ total 和 asset_count **也要跟着筛** ——
         #    不筛的话界面上「找到 N 个文件」会跟实际列出来的对不上。
         total = tx.search_content_count(con, q, where_extra=where_extra,
                                         params_extra=params_extra)
         asset_count = len({r["asset_id"] for r in tx.search_content(
             con, q, limit=None, where_extra=where_extra,
-            params_extra=params_extra, sort=sort)})
+            params_extra=params_extra)})
         # 阶段20：哪些命中打了「审核敏感」。
         sensitive = manual_tagged_ids(con)
     finally:

@@ -166,18 +166,15 @@ def main() -> int:
         R.check("ext=jpg（库里没有）→ 0 个", d5["count"], 0)
 
         # ══════════════ E. 排序 ══════════════
-        R.section("E. 排序生效")
+        R.section("E. 排序参数没了（阶段62：界面上的「排序」已删）")
         d6 = api(base, "/api/search-content?q=" + q("下雨") + "&sort=mtime_asc")
-        mtimes = [h["mtime"] for h in d6["hits"]]
-        R.check_true("mtime_asc → 时间升序", mtimes == sorted(mtimes), str(mtimes))
-        d7 = api(base, "/api/search-content?q=" + q("下雨") + "&sort=mtime_desc")
-        mtimes7 = [h["mtime"] for h in d7["hits"]]
-        R.check_true("mtime_desc → 时间倒序",
-                     mtimes7 == sorted(mtimes7, reverse=True), str(mtimes7))
-        # 排序 + 筛选一起用
-        d8 = api(base, "/api/search-content?q=" + q("下雨") + "&dir=" + q("4月份") +
-                 "&sort=mtime_asc")
-        R.check("筛选 + 排序一起用 → 还是 2 条", d8["count"], 2)
+        d7 = api(base, "/api/search-content?q=" + q("下雨"))
+        R.check("带 sort 参数不会报错", d6["count"], d7["count"])
+        R.check("带不带 sort 结果一样",
+                [h["path"] for h in d6["hits"]], [h["path"] for h in d7["hits"]])
+        # 筛选照旧能用
+        d8 = api(base, "/api/search-content?q=" + q("下雨") + "&dir=" + q("4月份"))
+        R.check("筛选照旧能用 → 2 条", d8["count"], 2)
 
         # ══════════════ F. 素材级 ══════════════
         R.section("F. 素材级（by_asset=true）")
@@ -189,10 +186,7 @@ def main() -> int:
         R.check_true("命中路径都在 4月份 下",
                      all(h["path"].startswith("4月份") for h in d10["hits"]),
                      str([h["path"] for h in d10["hits"]]))
-        d11 = api(base, "/api/search-content?q=" + q("下雨") +
-                  "&by_asset=true&sort=mtime_asc")
-        mt = [h["mtime"] for h in d11["hits"]]
-        R.check_true("素材级排序也生效", mt == sorted(mt), str(mt))
+
 
         # ══════════════ H. LIKE 路径 ══════════════
         R.section("H. 单个汉字（LIKE 路径）也筛")
@@ -205,8 +199,8 @@ def main() -> int:
         R.check("ext=jpg → 0 个", d14["count"], 0)
 
         # ══════════════ G. 代表句子 ══════════════
-        R.section("G. 代表句子还是最相关的那句（不能因为改了排序就挑错）")
-        # 同一个素材说好几遍同样的话 —— 改排序不能改变「挑哪句当代表」。
+        R.section("G. 代表句子还是最相关的那句")
+        # 同一个素材说好几遍同样的话 —— 代表句子必须是**最相关**的那句。
         # ⚠️ 这一段会**改库**（给 4月份/a.mp4 加第二句），
         #    所以必须排在 H 段后面 —— H 段数 LIKE 路径的命中数，
         #    多一句「今天下雨了」会让它的期望值变。
@@ -220,14 +214,13 @@ def main() -> int:
         ], sha256="x")
         con.commit()
         con.close()
-        # 无论怎么排序，代表句子的 start_ms 应该是**最早命中相关度**的那句
-        for s in ("relevance", "mtime_desc", "mtime_asc", "size_desc", "size_asc"):
-            dd = api(base, "/api/search-content?q=" + q("下雨") +
-                     "&by_asset=true&dir=" + q("4月份") + "&sort=" + s)
-            hits = [h for h in dd["hits"] if h["path"] == "4月份/a.mp4"]
-            R.check_true(f"sort={s} → 代表句子还是最早那句",
-                         bool(hits) and hits[0]["start_ms"] == 0,
-                         str([(h["path"], h["start_ms"]) for h in dd["hits"]]))
+        # 代表句子的 start_ms 应该是**最早命中相关度**的那句
+        dd = api(base, "/api/search-content?q=" + q("下雨") +
+                 "&by_asset=true&dir=" + q("4月份"))
+        hits = [h for h in dd["hits"] if h["path"] == "4月份/a.mp4"]
+        R.check_true("代表句子还是最早那句",
+                     bool(hits) and hits[0]["start_ms"] == 0,
+                     str([(h["path"], h["start_ms"]) for h in dd["hits"]]))
 
         # ══════════════ I. 非法参数 ══════════════
         R.section("I. 非法日期报 400（不是静悄悄地返回空）")

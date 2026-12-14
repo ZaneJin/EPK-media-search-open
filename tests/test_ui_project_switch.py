@@ -293,8 +293,9 @@ def inner_main() -> int:
                 R.check_true("⑧c 格式筛选也清了（没有选中项）",
                              page.input_value("#filter-ext") == "",
                              page.input_value("#filter-ext"))
-                R.check("⑧d 排序回到默认「相关度」",
-                        page.input_value("#filter-sort"), "relevance")
+                # ⚠️ 阶段62：排序功能已删 —— 界面上的排序下拉**不该**存在
+                R.check_true("⑧d 排序下拉已经不在界面上了",
+                             page.query_selector("#filter-sort") is None, "")
                 R.check("⑧e 「看画面」的「范围」下拉回到「全部」",
                         page.input_value("#vision-filter"), "all")
 

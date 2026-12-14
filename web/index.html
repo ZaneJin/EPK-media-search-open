@@ -946,7 +946,7 @@
 
     <!-- ⚠️ 阶段50：这一行从面板**下面**挪到了**上面**。
          用户的要求：「「筛选」按钮任何时候都需要在「目录」板块的上方，
-         单击「筛选」按钮后，在下方出现「目录」「格式」「排序」板块」。
+         单击「筛选」按钮后，在下方出现「目录」「格式」板块」。
          以前按钮在下面、面板在上面 —— 点一下，面板在按钮**上面**展开，
          看着像往上顶开，跟一般习惯反着。 -->
     <!-- 筛选面板的开关按钮 -->
@@ -977,7 +977,7 @@
          但「这个月拍的 jpg，超过 5MB」这种条件比关键词更好用。 -->
     <div id="filter-panel" class="hidden border-b border-slate-200/60 pb-3 pt-3">
       <!-- ⚠️ 阶段49：这一行挪到面板**最上面**了。
-           原来它在最后面（目录/格式/排序 下面）。
+           原来它在最后面（目录/格式 下面）。
            挪上来是因为**目录树是浮在下拉框里**（absolute z-30），
            目录树打开的时候会把这一行盖住 ——
            用户选了几个目录却看不见「当前筛选」那几行，
@@ -1017,21 +1017,6 @@
           <select id="filter-ext"
             class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500">
             <option value="">全部格式</option>
-          </select>
-        </div>
-
-        <!-- 排序 -->
-        <div class="min-w-[130px]">
-          <label class="block text-[11px] font-medium text-slate-400 mb-1.5">排序</label>
-          <select id="filter-sort"
-            class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500">
-            <option value="relevance">相关度</option>
-            <option value="mtime_desc">修改时间（新→旧）</option>
-            <option value="mtime_asc">修改时间（旧→新）</option>
-            <option value="shot_desc">拍摄日期（新→旧）</option>
-            <option value="shot_asc">拍摄日期（旧→新）</option>
-            <option value="size_desc">大小（大→小）</option>
-            <option value="size_asc">大小（小→大）</option>
           </select>
         </div>
 
@@ -1533,7 +1518,11 @@
     // 存在一个对象里，改哪一项就重发一次请求。
     // 不存「哪些控件被动了」，只存「当前的筛选值」——
     // 前者要从 UI 反推，后者直接就是请求参数，少一层出错的可能。
-    // 阶段28：筛选维度瘦身 —— 只剩「目录」「格式」「排序」。
+    // 阶段28：筛选维度瘦身 —— 只剩「目录」「格式」。
+    // 阶段62：连「排序」也删了 —— 它只对「搜文件名」「搜说过的内容」有效，
+    // 「搜人物」「搜画面内容」压根没这个参数，
+    // 放在共用面板里只会让人以为「排序坏了」
+    // （用户反馈：「排序功能好像还是没用的」）。
     // 删掉的：大小 / 修改日期 / 拍摄日期 / 标签。
     //
     // ⚠️ 后端的 Filters 类**一个字段都没删** ——
@@ -1548,7 +1537,6 @@
       //    mini_media_db.Filters.dirs 是个元组），
       //    以前前端只发一个 —— 现在把选中的都发过去。
       dirs: [], ext: '',
-      sort: 'relevance',
     };
     let facetsLoaded = false;
 
@@ -1933,7 +1921,6 @@ AI 读结果时必须跳过它；人照常可以检索和查看。">审核敏感
       if (query && query.trim()) params.set('q', query.trim());
       if (filters.dirs.length) params.set('dir', dirsParam());
       if (filters.ext) params.set('ext', filters.ext);
-      params.set('sort', filters.sort);
       // 阶段30：分页。limit/offset 决定这次取哪一段。
       params.set('limit', String(PAGE_SIZE));
       params.set('offset', String(Math.max(0, (page - 1) * PAGE_SIZE)));
@@ -1990,7 +1977,7 @@ AI 读结果时必须跳过它；人照常可以检索和查看。">审核敏感
     //      - 目录树 = buildDirTree() 建的节点
     //      - 格式选项 = fillFacetSelect() 塞进 <select> 的 <option>
     //    换项目不清的话，用户看到的还是**上一个项目**的目录和格式
-    //    （用户原话：「「筛选」板块的「目录」「格式」「排序」
+    //    （用户原话：「「筛选」板块的「目录」「格式」
     //    还保存着上一个项目的内容」）。
     //
     //    清完之后由 afterProjectSwitch() 重新 loadFacets() 填新的。
@@ -2322,7 +2309,6 @@ AI 读结果时必须跳过它；人照常可以检索和查看。">审核敏感
       // 阶段28：目录不再是 <select>，改成树 —— 同步的是「树里的高亮 + 按钮上的文字」。
       updateDirTreeSelection();
       document.getElementById('filter-ext').value = filters.ext;
-      document.getElementById('filter-sort').value = filters.sort;
     }
 
     function clearFilters() {
@@ -2336,7 +2322,7 @@ AI 读结果时必须跳过它；人照常可以检索和查看。">审核敏感
     // 绑定筛选控件的变化事件
     //
     // 阶段28：目录的选择不走 change 事件（它是树，见 selectDir()），
-    // 这里只绑「格式」和「排序」。
+    // 这里只绑「格式」。
     function bindFilterControls() {
       const bind = (id, key) => {
         const el = document.getElementById(id);
@@ -2349,7 +2335,6 @@ AI 读结果时必须跳过它；人照常可以检索和查看。">审核敏感
         });
       };
       bind('filter-ext', 'ext');
-      bind('filter-sort', 'sort');
     }
 
     // ---------- 阶段30/51：结果分页 ----------
@@ -3271,7 +3256,7 @@ AI 读结果时必须跳过它；人照常可以检索和查看。">审核敏感
       setUIState('loading');
 
       try {
-        // 阶段29：带上筛选条件（目录 / 格式 / 排序）——
+        // 阶段29：带上筛选条件（目录 / 格式）——
         // 顶栏的「筛选」是两个板块共用的，「搜说过的内容」也是「搜台词」
         // 板块里的一个模式。之前它一个筛选都不传，
         // 用户设了目录条件会以为程序坏了。
@@ -3279,7 +3264,6 @@ AI 读结果时必须跳过它；人照常可以检索和查看。">审核敏感
         params.set('q', query);
         if (filters.dirs.length) params.set('dir', dirsParam());
         if (filters.ext) params.set('ext', filters.ext);
-        params.set('sort', filters.sort);
         // 阶段30：分页（之前写死 limit=200，翻不到后面的结果）。
         params.set('limit', String(PAGE_SIZE));
         params.set('offset', String(Math.max(0, (page - 1) * PAGE_SIZE)));
@@ -5106,9 +5090,6 @@ AI 读结果时必须跳过它；人照常可以检索和查看。">审核敏感
       // ---- 筛选条件（每个项目的素材不一样，条件也失效）----
       filters.dirs = [];
       filters.ext = '';
-      // ⚠️ 阶段50 补：排序也**回到默认** ——
-      //    筛选面板是**跟着项目**的，面板里的每一项都不该带上一个项目的东西。
-      filters.sort = 'relevance';
       // ⚠️ 阶段50 补：「看画面」的「范围」下拉（全部 / 空镜 / 人物）也是筛选条件 ——
       //    它筛的是**这个项目**的素材，也得回到默认。
       const vf = document.getElementById('vision-filter');

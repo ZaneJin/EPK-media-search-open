@@ -372,43 +372,11 @@ def delete_transcript(con: sqlite3.Connection, asset_id: int) -> int:
 
 # ---------- 检索 ----------
 
-def _content_order_by(sort: str, default: str) -> str:
-    """内容搜索的 ORDER BY 片段。
-
-    跟 mini_media_db 的 _order_by 用**同一套关键字**，
-    但表别名不一样 —— 这里的内容搜索里 assets 的别名也是 `a`，
-    所以片段长得一样。
-
-    default:
-        「相关度」的排法。FTS 路径是 bm25 分数（score）；
-        LIKE 路径没有 bm25，只能按修改时间倒序（见 _search_content_like）。
-
-    ⚠️ **shot_date 可能是 NULL**（认不出拍摄日期）——
-       NULL 永远排最后（跟 /api/search 的 `a.shot_date IS NULL, ...` 一致）。
-    """
-    if sort == "mtime_desc":
-        return "ORDER BY a.mtime DESC, ts.asset_id, ts.start_ms"
-    if sort == "mtime_asc":
-        return "ORDER BY a.mtime ASC, ts.asset_id, ts.start_ms"
-    if sort == "shot_desc":
-        return ("ORDER BY a.shot_date IS NULL, a.shot_date DESC, "
-                "ts.asset_id, ts.start_ms")
-    if sort == "shot_asc":
-        return ("ORDER BY a.shot_date IS NULL, a.shot_date ASC, "
-                "ts.asset_id, ts.start_ms")
-    if sort == "size_desc":
-        return "ORDER BY a.size_bytes DESC, ts.asset_id, ts.start_ms"
-    if sort == "size_asc":
-        return "ORDER BY a.size_bytes ASC, ts.asset_id, ts.start_ms"
-    return f"ORDER BY {default}"
-
-
 def search_content(con: sqlite3.Connection, query: str, *,
                    limit: int | None = 50,
                    offset: int = 0,
                    where_extra: str = "",
-                   params_extra: Iterable[Any] = (),
-                   sort: str = "relevance") -> list[dict[str, Any]]:
+                   params_extra: Iterable[Any] = ()) -> list[dict[str, Any]]:
     """搜一句话，返回命中的句子（含在第几秒）。
 
     返回的每一项：
@@ -451,7 +419,7 @@ def search_content(con: sqlite3.Connection, query: str, *,
     if is_too_short_for_fts(q):
         return _search_content_like(con, q, limit=limit, offset=offset,
                                     where_extra=where_extra,
-                                    params_extra=params_extra, sort=sort)
+                                    params_extra=params_extra)
 
     try:
         match = fts_query(q)
@@ -459,7 +427,8 @@ def search_content(con: sqlite3.Connection, query: str, *,
         return []
 
     extra_where = f" AND ({where_extra})" if where_extra else ""
-    order_by = _content_order_by(sort, "score, ts.asset_id, ts.start_ms")
+    # ⚠️ 阶段62：排序固定按相关度（bm25）—— 界面上的「排序」已删。
+    order_by = "ORDER BY score, ts.asset_id, ts.start_ms"
     sql = """
     SELECT ts.asset_id, ts.start_ms, ts.end_ms, ts.text, ts.words_json,
            a.path, a.sha256, a.size_bytes, a.mtime, a.shot_date,
@@ -520,8 +489,7 @@ def _search_content_like(con: sqlite3.Connection, query: str, *,
                          limit: int | None = 50,
                          offset: int = 0,
                          where_extra: str = "",
-                         params_extra: Iterable[Any] = (),
-                         sort: str = "relevance") -> list[dict[str, Any]]:
+                         params_extra: Iterable[Any] = ()) -> list[dict[str, Any]]:
     """短查询的退路：LIKE 全文扫描。
 
     **什么时候用**：查询里全是单个汉字（比如搜「好」）。
@@ -535,14 +503,15 @@ def _search_content_like(con: sqlite3.Connection, query: str, *,
     代价：没有 bm25 相关度排序，也没有 TITLE 列可给权重。
     短查询的用户预期本来就模糊（就一个字），按时间倒序返回即可。
 
-    where_extra / params_extra / sort:
+    where_extra / params_extra:
         跟 search_content 一样（阶段29）。
-        ⚠️ 这里**没有 bm25 分数**，所以「相关度」退化成按修改时间倒序
+        ⚠️ 这里**没有 bm25 分数**，所以按修改时间倒序
            —— 这是既有行为，不是阶段29 改的。
     """
     like = f"%{query}%"
     extra_where = f" AND ({where_extra})" if where_extra else ""
-    order_by = _content_order_by(sort, "a.mtime DESC, ts.asset_id, ts.start_ms")
+    # ⚠️ 阶段62：没有 bm25 可排，按修改时间倒序。
+    order_by = "ORDER BY a.mtime DESC, ts.asset_id, ts.start_ms"
     sql = """
     SELECT ts.asset_id, ts.start_ms, ts.end_ms, ts.text, ts.words_json,
            a.path, a.sha256, a.size_bytes, a.mtime, a.shot_date,
@@ -630,8 +599,7 @@ def search_content_assets(con: sqlite3.Connection, query: str,
                           *, limit: int = 50,
                           offset: int = 0,
                           where_extra: str = "",
-                          params_extra: Iterable[Any] = (),
-                          sort: str = "relevance") -> list[dict[str, Any]]:
+                          params_extra: Iterable[Any] = ()) -> list[dict[str, Any]]:
     """按**素材**聚合的搜索结果（每个素材一行，附带它命中的句子数）。
 
     素材层面的排序用「该素材最好那条句子的 bm25」——
@@ -648,7 +616,7 @@ def search_content_assets(con: sqlite3.Connection, query: str,
       2. 在 Python 里按 asset_id 聚合，取分数最好的那条当代表
     句子数量级不大（一个视频几十句），内存聚合完全够。
 
-    where_extra / params_extra / sort:
+    where_extra / params_extra:
         跟 search_content 一样（阶段29）。
 
     offset:
@@ -656,12 +624,12 @@ def search_content_assets(con: sqlite3.Connection, query: str,
         **把 offset 丢了**（接口签名里有，实际不生效）。
         聚合完之后切片，跟句子级一个规矩。
 
-    ⚠️ **SQL 的 ORDER BY 永远保持 score** —— 不能跟着 sort 改：
+    ⚠️ **SQL 的 ORDER BY 永远保持 score**：
        聚合时「代表句子」取的是这个素材**第一条**命中
        （_aggregate_by_asset 里 `if aid not in best`），
        所以 SQL 必须按相关度排，否则代表句子会挑错
        （比如按 mtime 排 → 代表句子变成「时间上最后碰到的那句」）。
-       要的排序在**聚合完之后**用 Python 重排（见 _sort_aggregated）。
+       ⚠️ 阶段62：排序只有这一种了（界面上的「排序」已删）。
     """
     q = (query or "").strip()
     if not q:
@@ -670,8 +638,8 @@ def search_content_assets(con: sqlite3.Connection, query: str,
     if is_too_short_for_fts(q):
         out = _aggregate_by_asset(_search_content_like(
             con, q, limit=None, where_extra=where_extra,
-            params_extra=params_extra, sort=sort))
-        return _sort_aggregated(out, sort)[offset:offset + limit]
+            params_extra=params_extra))
+        return out[offset:offset + limit]
 
     try:
         match = fts_query(q)
@@ -697,39 +665,7 @@ def search_content_assets(con: sqlite3.Connection, query: str,
     """
     rows = con.execute(sql, [match, *params_extra]).fetchall()
     out = _aggregate_by_asset(_finish_hits(con, rows, q))
-    return _sort_aggregated(out, sort)[offset:offset + limit]
-
-
-def _sort_aggregated(items: list[dict[str, Any]], sort: str) -> list[dict[str, Any]]:
-    """聚合完之后按要的排序关键字重排（阶段29）。
-
-    ⚠️ 为什么在 Python 里排、而不是在 SQL 里排：
-       SQL 的 ORDER BY 决定「哪个句子当这个素材的代表」——
-       必须保持按相关度排（见 search_content_assets 的说明）。
-       要的排序只能在这之后做。
-
-    ⚠️ **shot_date 认不出来的（None）永远排最后** ——
-       跟 /api/search 的 `ORDER BY a.shot_date IS NULL, ...` 一个规矩。
-    """
-    if sort == "mtime_desc":
-        return sorted(items, key=lambda x: -float(x.get("mtime") or 0))
-    if sort == "mtime_asc":
-        return sorted(items, key=lambda x: float(x.get("mtime") or 0))
-    if sort == "size_desc":
-        return sorted(items, key=lambda x: -int(x.get("size_bytes") or 0))
-    if sort == "size_asc":
-        return sorted(items, key=lambda x: int(x.get("size_bytes") or 0))
-    if sort == "shot_desc":
-        # None 排最后（第一项 1 > 0）；日期倒序用负的序号。
-        return sorted(items, key=lambda x: (
-            1, 0) if not x.get("shot_date") else (
-            0, -int(str(x["shot_date"]).replace("-", ""))))
-    if sort == "shot_asc":
-        return sorted(items, key=lambda x: (
-            1, 0) if not x.get("shot_date") else (
-            0, int(str(x["shot_date"]).replace("-", ""))))
-    # 相关度：score 是 bm25，越负越相关 → 升序。
-    return sorted(items, key=lambda x: x["score"])
+    return out[offset:offset + limit]
 
 
 def _finish_hits(con: sqlite3.Connection, rows, query: str) -> list[dict[str, Any]]:

@@ -165,8 +165,9 @@ def inner_main() -> int:
                 R.check_true("请求发出去了", len(content_urls) > 0, str(content_urls[-1:]))
                 R.check_true("请求里**没有** dir（还没筛）",
                              "dir=" not in content_urls[-1], content_urls[-1])
-                R.check_true("请求里带了 sort=relevance",
-                             "sort=relevance" in content_urls[-1], content_urls[-1])
+                # ⚠️ 阶段62：排序功能已删 —— 请求里**不该**再有 sort。
+                R.check_true("请求里**没有** sort（排序已删）",
+                             "sort=" not in content_urls[-1], content_urls[-1])
 
                 # ── B1a/B1b. 选目录 → 请求带 dir，结果变少 ──
                 R.section("B1. 前端把 dir 发给 /api/search-content")

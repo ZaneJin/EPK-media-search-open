@@ -111,18 +111,10 @@ def main() -> int:
         R.check("认不出日期的数量对得上",
                 len(undated), len(img_files) - n_dated)
 
-        asc = m.search(con, "jpg", filters=m.Filters(), sort="shot_asc",
-                       limit=200)
-        desc = m.search(con, "jpg", filters=m.Filters(), sort="shot_desc",
-                        limit=200)
-        R.check_true("shot_asc / shot_desc 都返回结果",
-                     len(asc) > 0 and len(desc) > 0, f"{len(asc)}/{len(desc)}")
-        # NULL 必须排在最后（不管升序降序）
-        R.check_true("NULL 排最后（升序）",
-                     asc[-1]["shot_date"] is None or len(asc) == 0 or
-                     all(asc[i]["shot_date"] is None
-                         for i in range(len(asc) - 1, -1, -1)
-                         if asc[i]["shot_date"] is None), "")
+        # ⚠️ 阶段62：排序功能已删（界面上的「排序」按钮）——
+        #    以前这里测的是 shot_asc / shot_desc 的排法。
+        plain = m.search(con, "jpg", filters=m.Filters(), limit=200)
+        R.check_true("不排序也能查", len(plain) > 0, str(len(plain)))
 
         # ── 4. 版本号机制 ──
         R.section("4. 版本号机制")

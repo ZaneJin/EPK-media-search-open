@@ -5,7 +5,7 @@
     python3 -I tests/test_ui_filter_panel.py
 
 测什么（对应《阶段28验收标准.md》）：
-  A. 筛选面板只剩「目录」「格式」「排序」三个控件
+  A. 筛选面板只剩「目录」「格式」两个控件（「排序」已删）
   B. 大小 / 修改日期 / 拍摄日期 / 标签的 DOM **不存在**（不是隐藏）
   C. 目录选择器是**树**：能一层层展开，看到父子关系
   D. 选父目录连带命中子目录（后端前缀匹配）
@@ -157,24 +157,25 @@ def inner_main() -> int:
                 open_filter_panel(page)
                 page.wait_for_timeout(200)
 
-                # ══════════════ A. 只剩三个控件 ══════════════
-                R.section("A. 筛选面板只剩「目录」「格式」「排序」")
+                # ══════════════ A. 只剩两个控件 ══════════════
+                R.section("A. 筛选面板只剩「目录」「格式」（「排序」已删）")
                 panel_labels = page.eval_on_selector_all(
                     "#filter-panel label",
                     "els => els.map(e => e.textContent.trim())")
                 print(f"     面板上的标签: {panel_labels}")
-                R.check("标签正好三个", len(panel_labels), 3)
-                for gone in ("大小", "修改日期", "拍摄日期", "标签"):
+                R.check("标签正好两个", len(panel_labels), 2)
+                for gone in ("大小", "修改日期", "拍摄日期", "标签", "排序"):
                     R.check_true(f"没有「{gone}」", gone not in panel_labels,
                                  str(panel_labels))
-                for want in ("目录", "格式", "排序"):
+                for want in ("目录", "格式"):
                     R.check_true(f"有「{want}」", want in panel_labels,
                                  str(panel_labels))
 
                 # ══════════════ A2. 「筛选」按钮在「目录」上方（阶段50）══════
                 R.section("A2. 「筛选」按钮任何时候都在「目录」板块的**上方**")
                 # 用户的原话：「「筛选」按钮任何时候都需要在「目录」板块的上方，
-                # 单击「筛选」按钮后，在下方出现「目录」「格式」「排序」板块」。
+                # 单击「筛选」按钮后，在下方出现「目录」「格式」板块」
+                # （⚠️ 阶段62：「排序」也删了）。
                 btn_box = page.locator("#btn-filter-toggle").bounding_box()
                 dir_label = page.locator(
                     "#filter-panel label:has-text('目录')").first.bounding_box()
@@ -209,23 +210,17 @@ def inner_main() -> int:
                               "filter-date-from", "filter-date-to",
                               "filter-shot-from", "filter-shot-to",
                               "filter-shot-undated", "filter-shot-hint",
-                              "filter-tags", "filter-tags-wrap"):
+                              "filter-tags", "filter-tags-wrap",
+                              "filter-sort"):
                     R.check_true(f"#{el_id} 不在 DOM 里",
                                  page.query_selector(f"#{el_id}") is None, el_id)
 
-                # 格式和排序的下拉内容一个字没改
+                # 格式的下拉内容一个字没改
                 ext_opts = page.eval_on_selector_all(
                     "#filter-ext option", "els => els.map(e => e.textContent.trim())")
-                sort_opts = page.eval_on_selector_all(
-                    "#filter-sort option", "els => els.map(e => e.textContent.trim())")
                 R.check("格式下拉第一项还是「全部格式」", ext_opts[0], "全部格式")
                 R.check_true("格式下拉里有 mp4", "mp4 (7)" in ext_opts, str(ext_opts))
                 R.check_true("格式下拉里有 jpg", "jpg (1)" in ext_opts, str(ext_opts))
-                R.check("排序下拉有 7 项", len(sort_opts), 7)
-                R.check_true("排序第一项还是「相关度」", sort_opts[0] == "相关度",
-                             str(sort_opts))
-                R.check_true("排序里还有「大小（大→小）」",
-                             "大小（大→小）" in sort_opts, str(sort_opts))
 
                 # ══════════════ C. 目录是树 ══════════════
                 R.section("C. 目录选择器是树（能一层层展开）")

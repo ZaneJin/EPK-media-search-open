@@ -1506,38 +1506,8 @@ def filter_sql(f: Filters) -> tuple[str, list[Any]]:
     return _filter_sql(f)
 
 
-SORTS = ("relevance", "mtime_desc", "mtime_asc", "size_desc", "size_asc",
-         "shot_desc", "shot_asc")
-
-
-def _order_by(sort: str, has_query: bool) -> str:
-    """把排序关键字翻成 ORDER BY 片段。
-
-    relevance（相关度）只有有关键词时才有意义 —— 浏览模式（没关键词）
-    下 bm25 是 0，按它排等于没排，所以退化成按修改时间倒序。
-    """
-    if sort == "relevance" and has_query:
-        return "ORDER BY score"
-    if sort == "mtime_desc":
-        return "ORDER BY a.mtime DESC"
-    if sort == "mtime_asc":
-        return "ORDER BY a.mtime ASC"
-    if sort == "size_desc":
-        return "ORDER BY a.size_bytes DESC"
-    if sort == "size_asc":
-        return "ORDER BY a.size_bytes ASC"
-    if sort == "shot_desc":
-        # 拍摄日期新的在前。NULL（认不出日期的）排最后 ——
-        # SQLite 里 NULL 在 DESC 时本来就排最后，但写明确一点更保险。
-        return "ORDER BY a.shot_date IS NULL, a.shot_date DESC"
-    if sort == "shot_asc":
-        return "ORDER BY a.shot_date IS NULL, a.shot_date ASC"
-    return "ORDER BY a.mtime DESC"
-
-
 def search(con: sqlite3.Connection, query: str, *,
            filters: Filters | None = None,
-           sort: str = "relevance",
            limit: int | None = None,
            offset: int = 0) -> list[sqlite3.Row]:
     """搜索素材。
@@ -1548,6 +1518,10 @@ def search(con: sqlite3.Connection, query: str, *,
         没关键词也能用筛选器 —— 「这个月拍的 jpg，超过 5MB」就是纯筛选。
 
     limit / offset 用于分页。都不给的话返回全部（命令行版的旧行为）。
+
+    ⚠️ **阶段62：不再支持排序** —— 用户反馈「排序功能好像还是没用的」，
+       按钮已从界面上删掉。排法固定为：
+       有关键词 → 按相关度（bm25），没关键词 → 按修改时间倒序。
     """
     f = filters or Filters()
     q = (query or "").strip()
@@ -1565,7 +1539,7 @@ def search(con: sqlite3.Connection, query: str, *,
         %s
         """ % (", ".join(str(w) for w in FTS_WEIGHTS),
                (" AND " + where_f) if where_f else "",
-               _order_by(sort, True))
+               "ORDER BY score")
         params = [fts_query(q)] + params_f
     else:
         sql = """
@@ -1577,7 +1551,7 @@ def search(con: sqlite3.Connection, query: str, *,
         WHERE 1=1%s
         %s
         """ % ((" AND " + where_f) if where_f else "",
-               _order_by(sort, False))
+               "ORDER BY a.mtime DESC")
         params = list(params_f)
 
     if limit is not None:
@@ -2042,8 +2016,6 @@ def main() -> None:
     ap.add_argument("--shot-to", default="", help="拍摄日期上限 YYYY-MM-DD")
     ap.add_argument("--shot-undated", action="store_true",
                     help="只看认不出拍摄日期的素材")
-    ap.add_argument("--sort", default="relevance",
-                    choices=list(SORTS), help="排序方式")
     ap.add_argument("--dup-sort", default="wasted",
                     choices=["wasted", "copies", "size", "oldest"],
                     help="重复组的排序方式")
@@ -2117,7 +2089,7 @@ def main() -> None:
             print("清理孤儿缩略图：", prune_orphan_files(con, cdir))
         elif args.cmd == "search":
             f = build_filters(args)
-            hits = search(con, args.q, filters=f, sort=args.sort,
+            hits = search(con, args.q, filters=f,
                           limit=args.limit or None)
             total = search_count(con, args.q, filters=f)
             if not hits:
