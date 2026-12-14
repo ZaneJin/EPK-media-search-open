@@ -3,7 +3,7 @@
 worker 会开两个连接 → 扫描握着写锁、进度回写等这把锁 → 死锁。
 
 跑法：
-    python3 -I tests/test_jobs_same_db.py
+    python3 -I stage0/tests/test_jobs_same_db.py
 
 测什么：
   A. `_same_db_file()`：同一个文件的两种写法（/var vs /private/var）
@@ -116,7 +116,16 @@ def main() -> int:
             # 配置里的 db（后端算出来的）是解析过的；
             # 这里故意存**没解析**的那个 —— 同一个文件，不同字符串。
             resolved = str(Path(db).resolve())
-            unresolved = str(db)
+            # ⚠️ **自己造一个「同一个文件、不同字符串」的写法** ——
+            #    macOS 上 /tmp → /private/tmp 天然就有这种差别，
+            #    但 Linux 上 /tmp 就是真目录，两个字符串完全一样 →
+            #    断言「写法不一样」会挂（挂的是**平台差异**，不是被测逻辑）。
+            #    所以这里自己建一个符号链接当别名，两种平台行为一致，
+            #    测的仍然是同一件事：**后端拿到没解析的写法也不能死锁**。
+            alias_dir = tmp / "别名目录"
+            alias_dir.symlink_to(Path(db).resolve().parent,
+                                 target_is_directory=True)
+            unresolved = str(alias_dir / Path(db).name)
             R.check_true("这两个写法确实不一样（字符串层面）",
                          resolved != unresolved, f"{resolved} vs {unresolved}")
             R.check_true("但指向同一个文件（realpath 一样）",

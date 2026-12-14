@@ -2,7 +2,7 @@
 """阶段7：数据目录的单元测试。
 
 跑法：
-    python3 -I tests/test_library.py
+    python3 -I stage0/tests/test_library.py
 
 覆盖：
   [1] 路径存取（同卷存相对、跨卷存绝对）
@@ -64,7 +64,13 @@ def _find_other_volume(base: Path) -> Path | None:
         base_dev = os.stat(base).st_dev
     except OSError:
         return None
-    for p in sorted(Path("/Volumes").iterdir()):
+    # ⚠️ **/Volumes 是 macOS 独有的** —— Linux 上压根没这个目录，
+    #    iterdir() 会抛 FileNotFoundError，把**整个套件**带崩。
+    #    这种盘上「只有一个卷」，返回 None 让调用方跳过就行。
+    volumes = Path("/Volumes")
+    if not volumes.is_dir():
+        return None
+    for p in sorted(volumes.iterdir()):
         try:
             if os.stat(p).st_dev != base_dev:
                 return p
