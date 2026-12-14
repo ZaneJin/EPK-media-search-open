@@ -254,7 +254,7 @@ xattr -dr com.apple.quarantine "/Applications/EPK数据库.app"
 | **老格式提示** | 索引库和缩略图分开存放的老项目，点「统一到数据目录」把它收到一起，换电脑插上盘就能用 |
 | **版本号** | 报 bug 时把这一行的号一起给出来 |
 
-**「筛选」** —— 共用区右上角，点开后在下方展开。三个维度：
+**「筛选」** —— 共用区右上角，点开后在下方展开。两个维度：
 
 | 维度 | 说明 |
 |---|---|
@@ -352,7 +352,7 @@ xattr -dr com.apple.quarantine "/Applications/EPK数据库.app"
 
 上半部分 —— 新增人物：
 
-1. 填名字（比如「测试人物A」）
+1. 填名字（比如「XX」）
 2. 点「选择照片」选参考照 —— **3～4 张起，最多 8 张**：正脸 + 微侧 + 不同妆造；平时照和特辑素材里的截图混着传效果最好
 3. 照片只存在本机，不上传任何服务
 4. 点**「创建并归类」**：程序用这些参考照，把素材里认出来的脸归到这个人名下，没归上的留在「其他」
@@ -461,7 +461,7 @@ python -I mini_media_db.py transcript-health            # 转写索引状况
 python -I mini_media_db.py face-run                     # 跑人脸检测
 python -I mini_media_db.py face-cluster                 # 聚类
 python -I mini_media_db.py people                       # 人脸聚类结果
-python -I mini_media_db.py people-refs --name 测试人物A \
+python -I mini_media_db.py people-refs --name XX \
     --photo a.jpg --photo b.jpg                        # 建参考人物
 python -I mini_media_db.py face-health                  # 人脸库状况
 
