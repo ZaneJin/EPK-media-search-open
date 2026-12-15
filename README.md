@@ -99,6 +99,13 @@ EPK数据库就是来解决这件事的。它做四件事：
 
 ## 安装
 
+> **不想自己打包？**
+> 同一个程序有现成的成品：**[EPK-media-search-open-app](https://github.com/ZaneJin/EPK-media-search-open-app)**
+> —— 下下来解压就是 `EPK数据库.app`，拖进「应用程序」就能用，
+> 不用装 Python、不用敲命令。**这个仓是源码版**，下面讲的是自己跑 / 自己打包。
+>
+> 两边是同一个程序、同一个版本号；源码在这里，发行版在那边。
+
 ```bash
 git clone https://github.com/ZaneJin/EPK-media-search-open.git
 cd EPK-media-search-open
@@ -177,6 +184,34 @@ cd EPK-media-search-open
 ditto "dist/EPK数据库.app" "/Applications/EPK数据库.app"
 xattr -dr com.apple.quarantine "/Applications/EPK数据库.app"
 ```
+
+**脚本已经帮你做了两件容易被忽略的事：**
+
+1. **重新签名。** `build_app.sh` 在 PyInstaller 打包**之后**才用 PlistBuddy 改
+   `Info.plist`（版本号、权限说明、最低系统版本）—— 改完不重新签名的话，
+   签名和内容对不上，macOS 会认为这个 app 被篡改：
+
+   ```
+   $ spctl -a -vvv dist/EPK数据库.app
+   ... invalid Info.plist (plist or signature have been modified)
+   ```
+
+   脚本现在会补一次 ad-hoc 签名（不需要 Apple 开发者账号）。
+   签完 `spctl` 会说 `rejected` —— **那是正常的**（没公证票，不是坏了）；
+   真要消掉它得走 `sign_app.sh` 走开发者账号公证。
+
+2. **看一眼打包进去的 Python 要求多新的 macOS。** Homebrew 的 Python 是
+   **跟着当前 macOS 编的** —— 在 macOS 27 上装 `python@3.12`，装出来的是
+   从源码编的（部署目标 macOS 27），这个 framework 会被原样打进 `.app`，
+   于是**一个写着「支持 macOS 11」的 app 实际只有 macOS 27 跑得起来**
+   （dyld 拒绝加载部署目标更高的 dylib）。
+
+   自家机器上用没问题；要给用旧 macOS 的人，得换个部署目标更低的 Python
+   来打包 —— python.org 的 `python-3.12.10-macos11.pkg` 是 minos 11.0。
+   脚本会在检测到部署目标过高时提醒你。
+
+> **懒得自己打包？** 直接下现成的：
+> **[EPK-media-search-open-app](https://github.com/ZaneJin/EPK-media-search-open-app)**
 
 ---
 

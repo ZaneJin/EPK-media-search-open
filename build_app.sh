@@ -200,6 +200,34 @@ PLIST="$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :LSMinimumSystemVersion 11.0" "$PLIST" 2>/dev/null \
   || /usr/libexec/PlistBuddy -c "Add :LSMinimumSystemVersion string 11.0" "$PLIST"
 
+# ⚠️ **改完 Info.plist 必须重新签名** ——
+#    PyInstaller 打包的时候签过一次；上面这几条 PlistBuddy 又把
+#    Info.plist 改了 → 签名和内容对不上，macOS 会认为这个 app 被篡改：
+#        $ spctl -a -vvv dist/EPK数据库.app
+#        ... invalid Info.plist (plist or signature have been modified)
+#    重新做一次 ad-hoc 签名就好（不需要 Apple 开发者账号）。
+#    签完 spctl 会说 "rejected" —— 那是正常的（没公证票，不是坏了）。
+codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || \
+  echo "⚠️  重新签名失败 —— macOS 可能报 invalid Info.plist"
+
+# ⚠️ **看一眼打包进去的 Python 要求多新的 macOS** ——
+#    Homebrew 的 Python 是**跟着当前 macOS 编的**：在 macOS 27 上装
+#    python@3.12，装出来的是从源码编的（minos 27.0），这个 framework
+#    会被原样打进 .app —— 于是一个写着「支持 macOS 11」的 app，
+#    实际**只有 macOS 27 跑得起来**（dyld 拒绝加载 minos 更高的 dylib）。
+#    自家机器上用没问题；要给用旧 macOS 的人，得换个部署目标更低的
+#    Python 来打包（python.org 的 python-3.12.10-macos11.pkg 是 minos 11.0）。
+FW_PY="$APP/Contents/Frameworks/Python.framework/Versions/Current/Python"
+if [ -f "$FW_PY" ]; then
+  PY_MINOS="$(otool -l "$FW_PY" 2>/dev/null | grep -A4 LC_BUILD_VERSION | awk '/minos/{print $2; exit}')"
+  PY_MINOS_MAJOR="${PY_MINOS%%.*}"
+  if [ -n "$PY_MINOS_MAJOR" ] && [ "$PY_MINOS_MAJOR" -gt 13 ]; then
+    echo
+    echo "⚠️  打包进去的 Python 要求 macOS ${PY_MINOS} —— 这个 app 在旧 macOS 上跑不起来"
+    echo "   （自家机器没问题；要给别人用，换个部署目标更低的 Python 来打包）"
+  fi
+fi
+
 # ── 产物 ────────────────────────────────────────────────────
 mkdir -p "$OUT_DIR"
 rm -rf "$OUT_DIR/$APP_NAME.app"
@@ -239,7 +267,7 @@ echo "      **装完核对 hash**，两行 sha256 必须一样："
 echo "        shasum -a 256 \"$OUT_DIR/$APP_NAME.app/Contents/MacOS/$APP_NAME\" \\"
 echo "                     \"/Applications/${APP_NAME}.app/Contents/MacOS/$APP_NAME\""
 echo
-echo "   ⚠️ 未签名 —— 第一次打开会被拦："
+echo "   ⚠️ 已做 ad-hoc 签名，但**没公证** —— 第一次打开会被拦："
 echo "     右键点 .app → 「打开」→ 再点「打开」"
 echo "     或者上面那条 xattr 命令"
 echo

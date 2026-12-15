@@ -123,3 +123,5 @@ tests/__pycache__/
 dist/
 # 打包时生成的 entitlements（sign_app.sh 每次会重写）
 dist/entitlements.plist
+# 发 Release 时打的源码 tarball（临时产物）
+src.tar.gz
