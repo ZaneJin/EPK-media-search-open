@@ -359,4 +359,10 @@ PY
 
 say "完成 🎉"
 info "跑起来：./run_desktop.sh"
-[ "$DO_ML" = "0" ] && info "想要「看画面 / 搜台词 / 搜人物」：./setup.sh --ml --models"
+# ⚠️ **别写成 `[ "$DO_ML" = "0" ] && info ...`** ——
+#    带 --ml 跑的时候这个测试是假的，整条 `&&` 返回 1，
+#    加上 `set -e` → 整个脚本以退出码 1 结束（尽管全装成功了）。
+#    实测：./setup.sh --ml 必返回 1 → 外面的 .command 以为失败。
+if [ "$DO_ML" = "0" ]; then
+  info "想要「看画面 / 搜台词 / 搜人物」：./setup.sh --ml --models"
+fi
