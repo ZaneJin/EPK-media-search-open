@@ -113,7 +113,7 @@ cd EPK-media-search-open
 # 1. 装主程序依赖（建 venv + 装 fastapi/uvicorn/pywebview 等）
 ./setup.sh
 
-# 2. 装机器学习环境 + 下载模型（约 2.8 GB，第一次比较久）
+# 2. 装机器学习环境 + 下载模型（约 6.7 GB，第一次比较久）
 #    —— 只有要用「搜台词 / 看画面」的人才需要这一步
 ./setup.sh --ml --models
 
@@ -143,7 +143,7 @@ cd EPK-media-search-open
 |---|---|
 | 系统 | **macOS**（用到 Finder 对话框、`open -R`、QuickTime 预览） |
 | Python | 主程序 3.12 ~ 3.15；ML 环境固定 3.12 |
-| 磁盘 | 程序 ~200 MB；模型 ~2.8 GB；索引按素材量算 |
+| 磁盘 | 程序 ~200 MB；模型 ~6.7 GB；索引按素材量算 |
 | 硬件 | CPU 能跑；**Apple Silicon（MPS）** 下视觉向量快很多 |
 | 额外 | 视频预览需要 `ffmpeg`（`brew install ffmpeg`），没装只是没有视频帧 |
 
@@ -153,7 +153,19 @@ cd EPK-media-search-open
 
 ### 模型权重
 
-⚠️ **模型不会跟着仓库走** —— 2.8 GB，`./setup.sh --models` 从官方源下载。
+⚠️ **模型不会跟着仓库走** —— 6.7 GB，`./setup.sh --models` 从官方源下载。
+> **国内网络请先设镜像**（`huggingface.co` 和 `raw.githubusercontent.com` 直连不通）：
+> ```bash
+> export HF_ENDPOINT=https://hf-mirror.com
+> export MINIMEDIA_GH_PREFIX=https://ghproxy.net/
+> export PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
+> ./setup.sh --ml --models
+> ```
+> 不想手动设的话，去 [app 仓](https://github.com/ZaneJin/EPK-media-search-open-app) 下
+> **`install-models（CN地区）.command`** —— 双击就行，镜像已经配好。
+>
+> 下载过程中某个模型失败的话，脚本会**明说是哪个、为什么**；
+> 修好网络重跑一遍就行，已经装好的会跳过、不重下。
 
 | 权重 | 用途 | 许可 | 商用 |
 |---|---|---|---|
@@ -660,7 +672,7 @@ export MINIMEDIA_FACE_DIR=/path/to/buffalo_l
 
 - **PR 接受**：欢迎。改动前先开个 issue 描述一下打算怎么做，避免白干。
 - **改动范围**：跑测试的代码（`tests/`）、核心模块（`api.py` / `library.py` / `jobs.py` 等）欢迎改。
-- **模型权重不进仓库**：2.8 GB，一律走 `./setup.sh --models` 下载。
+- **模型权重不进仓库**：6.7 GB，一律走 `./setup.sh --models` 下载。
 - **真实素材不进仓库**：测试素材一律现造（`ffmpeg testsrc2` 造视频、Pillow 造 JPEG）。
 - **改了前端样式要重建 CSS**：跑 `./build_css.sh`，否则新样式不生效（浏览器会把 CSS 缓存一整天）。
 
