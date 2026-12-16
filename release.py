@@ -56,7 +56,8 @@ def api(method, url, data=None):
 
 def curl_upload(url, path, name):
     url = f"{url}?name={urllib.parse.quote(name)}"
-    cmd = ["curl", "-sS", "--fail-with-body", "-X", "POST",
+    cmd = ["curl", "-sS", "--fail-with-body", "--http1.1", "--retry", "4",
+           "--retry-all-errors", "--retry-delay", "3", "-X", "POST",
            "-H", f"Authorization: Bearer {TOKEN}",
            "-H", "Content-Type: application/octet-stream",
            "--data-binary", f"@{path}", url]
@@ -86,9 +87,24 @@ NOTES = """## EPK数据库 1.0.0 —— 源码包
 tar xzf EPK-media-search-open-1.0.0-source.tar.gz
 cd EPK-media-search-open-1.0.0
 ./setup.sh            # 主程序依赖
-./setup.sh --ml --models   # 机器学习环境 + 模型（约 2.8 GB，可选）
+./setup.sh --ml --models   # 机器学习环境 + 模型（约 6.7 GB，可选）
 ./run_desktop.sh      # 跑起来
 ```
+
+### 国内网络 ⚠️
+
+`huggingface.co` 和 `raw.githubusercontent.com` 在国内直连是**完全不通**的
+（实测连接直接失败），模型基本都在这两个地方。装模型前先设镜像：
+
+```bash
+export HF_ENDPOINT=https://hf-mirror.com
+export MINIMEDIA_GH_PREFIX=https://ghproxy.net/
+export PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
+./setup.sh --ml --models
+```
+
+不想手动设的话，去 [app 仓](https://github.com/ZaneJin/EPK-media-search-open-app)
+下 **`install-models（CN地区）.command`** —— 双击就行，镜像已经配好。
 
 ### 这一版修了什么
 
@@ -99,6 +115,14 @@ cd EPK-media-search-open-1.0.0
 - **打包进去的 Python 会锁死「能用哪些 macOS」** —— Homebrew 的 Python 跟着当前
   macOS 编，在 macOS 27 上编出来的部署目标是 macOS 27，打进 app 就只有
   macOS 27 跑得起来。脚本现在会检查并提醒。
+- **模型下载有六个静默失败**（全世界都中招，不只是国内网络）——
+  silero-vad / buffalo_l / SigLIP 三个下载方式引用的东西压根不存在或没装，
+  Whisper 下的是错的仓库（文件名叫 `model.safetensors`，而 mlx 只认 `weights.safetensors`），
+  YOLOE 要用的 `mobileclip2_b.ts` 从来没下过。
+  这些失败全被 `|| warn` 吞掉，用户只看到一行警告，功能「就是没反应」。
+  现在全部修好，而且**失败会明说是哪个模型、为什么**。
+- **`setup.sh --ml` 总是返回退出码 1** —— 最后一行 `[ "$DO_ML" = "0" ] && info ...`
+  在带 `--ml` 时条件为假，`set -e` 就整个脚本退出 1 —— **装成功了也报「❌ 装的时候出错了」**。
 
 ### 校验
 
