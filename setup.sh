@@ -183,17 +183,21 @@ setup_models() {
   note_ok()   { OK_LIST="${OK_LIST}  ✓ ${1}"$'\n'; }
   note_fail() { FAIL_LIST="${FAIL_LIST}  ✗ ${1} —— ${2}"$'\n'; }
 
+  # ⚠️ **必须 --http1.1** —— HTTP/2 抓 GitHub 会撞
+  #    `curl: (16) Error in the HTTP2 framing layer`（实测会随机出现）。
   fetch() {   # fetch <url> <目标文件>
     local url="$1" dest="$2"
     mkdir -p "$(dirname "$dest")"
     if [ -n "$GH_PREFIX" ]; then
-      if curl -fsSL --retry 2 --connect-timeout 20 -o "$dest.part" \
+      if curl -fsSL --http1.1 --retry 3 --retry-all-errors --retry-delay 2 \
+           --connect-timeout 20 -o "$dest.part" \
            "${GH_PREFIX}${url}" 2>/dev/null; then
         mv "$dest.part" "$dest"; return 0
       fi
       info "镜像不通，退回直连"
     fi
-    if curl -fsSL --retry 2 --connect-timeout 20 -o "$dest.part" "$url" 2>/dev/null; then
+    if curl -fsSL --http1.1 --retry 3 --retry-all-errors --retry-delay 2 \
+         --connect-timeout 20 -o "$dest.part" "$url" 2>/dev/null; then
       mv "$dest.part" "$dest"; return 0
     fi
     rm -f "$dest.part"
