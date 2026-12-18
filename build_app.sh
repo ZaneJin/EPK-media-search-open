@@ -207,8 +207,32 @@ PLIST="$APP/Contents/Info.plist"
 #        ... invalid Info.plist (plist or signature have been modified)
 #    重新做一次 ad-hoc 签名就好（不需要 Apple 开发者账号）。
 #    签完 spctl 会说 "rejected" —— 那是正常的（没公证票，不是坏了）。
-codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || \
-  echo "⚠️  重新签名失败 —— macOS 可能报 invalid Info.plist"
+#
+# ⚠️ **签名失败不能只打一行警告就往下走** ——
+#    签名坏掉的 app 装到机器上，「用别的 app 打开」这类功能会被 macOS
+#    **直接拒掉**（报错 -1743「未获得授权将 Apple 事件发送给…」），
+#    而且这个错极难查：它报的是「没权限」，**不是**「签名无效」。
+#    所以这里签完立刻验一次，验不过就地停下，别把坏包流出去。
+#
+# ⚠️ **签名这一步必须在 APFS 上做** ——
+#    在 exFAT/FAT 外接盘上 codesign 会直接失败：
+#        Operation not permitted
+#        In subcomponent: .../Contents/MacOS/._EPK数据库
+#    （FAT/exFAT 撑不住 codesign 要写的扩展属性 / AppleDouble 伴生文件。）
+#    好在签名发生在 $BUILD_ROOT（mktemp 在 /tmp，APFS）——
+#    **别把签名挪到 OUT_DIR 那边去签**，挪过去必挂。
+if ! codesign --force --deep --sign - "$APP"; then
+  echo "❌ 重新签名失败 —— 这个 app 装出去会「没权限」调 QuickTime Player"
+  exit 1
+fi
+# ⚠️ **codesign 成功 ≠ 签名有效** ——
+#    「有效」= 签名和文件内容对得上。分两步：
+#    codesign 写签名（成功）/ codesign 验签名（通过）。
+if ! codesign -v --strict --deep "$APP"; then
+  echo "❌ 签名验不过 —— 装出去会报 invalid Info.plist"
+  exit 1
+fi
+echo "✓ 签名自检通过"
 
 # ⚠️ **看一眼打包进去的 Python 要求多新的 macOS** ——
 #    Homebrew 的 Python 是**跟着当前 macOS 编的**：在 macOS 27 上装
@@ -236,6 +260,16 @@ cp -R "$APP" "$OUT_DIR/"
 # ⚠️ **产物落在 exFAT 上 → 又会冒出 AppleDouble 文件** ——
 #    在这里清掉，别让几百个 `._*` 混在 .app 里。
 find "$OUT_DIR/$APP_NAME.app" \( -name '._*' -o -name '.DS_Store' \) -delete
+
+# ⚠️ **产物本身也要验一遍签名** ——
+#    拷贝本身不破坏签名（实测：cp -R 到 exFAT 后验签照样过），
+#    但这一步最靠近「交付」—— 装之前不用再验，验过了。
+#    必须在上面删完 ._ 之后再验：那些 ._ 文件不在签名封印里，
+#    留着会被 --strict 判成「unsealed contents」。
+if ! codesign -v --strict --deep "$OUT_DIR/$APP_NAME.app"; then
+  echo "❌ 产物签名验不过 —— 别发"
+  exit 1
+fi
 
 # ⚠️ **报大小不能用 `du`** ——
 #    这个盘是 exFAT，簇大小 1MB，`du` 会把每个文件都往上凑到整簇
